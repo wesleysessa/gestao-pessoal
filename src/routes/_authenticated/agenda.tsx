@@ -3,8 +3,10 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   IconAlertTriangle,
   IconCalendarEvent,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconChevronUp,
   IconCircle,
   IconCircleCheck,
   IconClock,
@@ -33,6 +35,8 @@ import {
   useDesmarcarConcluido,
   useEventos,
   useMarcarConcluido,
+  useOrdemAgenda,
+  useReordenarDia,
   useUpdateEvento,
 } from "@/features/agenda/hooks";
 import { expandirOcorrencias } from "@/features/agenda/service";
@@ -178,17 +182,54 @@ function CardOcorrencia({
   );
 }
 
+/** Setas pra subir/descer o card dentro do dia. */
+function SetasOrdem({
+  podeSubir,
+  podeDescer,
+  onMover,
+}: {
+  podeSubir: boolean;
+  podeDescer: boolean;
+  onMover: (passo: -1 | 1) => void;
+}) {
+  return (
+    <div className="-my-1 flex flex-col" onClick={(e) => e.stopPropagation()}>
+      {(
+        [
+          { passo: -1, rotulo: "Subir", icon: IconChevronUp, ativo: podeSubir },
+          { passo: 1, rotulo: "Descer", icon: IconChevronDown, ativo: podeDescer },
+        ] as const
+      ).map((s) => (
+        <button
+          key={s.rotulo}
+          type="button"
+          disabled={!s.ativo}
+          onClick={() => onMover(s.passo)}
+          aria-label={s.rotulo}
+          title={s.rotulo}
+          className="rounded px-1.5 py-1 text-muted-foreground transition hover:text-primary disabled:opacity-20"
+        >
+          <s.icon className="size-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Menu "⋯" — mover um evento não-recorrente para outro dia da semana em exibição no Quadro. */
 function MenuMoverDia({
   evento,
   dataAtual,
   diasDaSemana,
   onMover,
+  ordem,
 }: {
   evento: Evento;
   dataAtual: string;
   diasDaSemana: { iso: string; label: string }[];
   onMover: (novaData: string) => void;
+  /** Subir/descer dentro do dia — só nas colunas do Quadro. */
+  ordem?: { podeSubir: boolean; podeDescer: boolean; onMover: (passo: -1 | 1) => void };
 }) {
   const recorrente = evento.recorrencia !== "nenhuma";
   return (
@@ -204,7 +245,17 @@ function MenuMoverDia({
           <IconDotsVertical className="size-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+        {ordem && (
+          <>
+            <DropdownMenuItem disabled={!ordem.podeSubir} onClick={() => ordem.onMover(-1)}>
+              Subir
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!ordem.podeDescer} onClick={() => ordem.onMover(1)}>
+              Descer
+            </DropdownMenuItem>
+          </>
+        )}
         {recorrente ? (
           <DropdownMenuItem disabled>
             Evento recorrente — edite a data no Modo Calendário
@@ -283,6 +334,8 @@ function Agenda() {
   const marcarConcluido = useMarcarConcluido();
   const desmarcarConcluido = useDesmarcarConcluido();
   const atualizarEvento = useUpdateEvento();
+  const { data: ordemManual = [] } = useOrdemAgenda();
+  const reordenarDia = useReordenarDia();
 
   const conclusaoPorChave = useMemo(() => {
     const map = new Map<string, string>();
@@ -380,6 +433,56 @@ function Agenda() {
     [conclusaoPorChave],
   );
 
+  const posicaoPorChave = useMemo(
+    () => new Map(ordemManual.map((p) => [chaveOcorrencia(p.evento_id, p.data), p.posicao])),
+    [ordemManual],
+  );
+
+  /**
+   * Ordena os cards de um dia: a ordem manual manda; o que não tem posição
+   * (dia nunca mexido ou evento criado depois) entra no seu lugar cronológico.
+   * Concluídos continuam no topo.
+   */
+  const ordenarDia = useCallback(
+    (lista: Ocorrencia[]) => {
+      const posicao = (o: Ocorrencia) =>
+        posicaoPorChave.get(chaveOcorrencia(o.evento.id, o.dataOcorrencia));
+      const concluido = (o: Ocorrencia) =>
+        conclusaoPorChave.has(chaveOcorrencia(o.evento.id, o.dataOcorrencia));
+      const aplicar = (grupo: Ocorrencia[]) => {
+        const saida = grupo
+          .filter((o) => posicao(o) != null)
+          .sort((a, b) => posicao(a)! - posicao(b)!);
+        for (const o of grupo.filter((g) => posicao(g) == null).sort(ordenarOcorrencias)) {
+          const i = saida.findIndex((s) => ordenarOcorrencias(o, s) < 0);
+          saida.splice(i < 0 ? saida.length : i, 0, o);
+        }
+        return saida;
+      };
+      return [...aplicar(lista.filter(concluido)), ...aplicar(lista.filter((o) => !concluido(o)))];
+    },
+    [posicaoPorChave, conclusaoPorChave, ordenarOcorrencias],
+  );
+
+  /** O que as setas de um card podem fazer: trocar com o vizinho do mesmo grupo (concluído ou não). */
+  function ordemDoCard(lista: Ocorrencia[], i: number) {
+    const concluido = (o?: Ocorrencia) =>
+      o && conclusaoPorChave.has(chaveOcorrencia(o.evento.id, o.dataOcorrencia));
+    const pode = (j: number) => !!lista[j] && concluido(lista[j]) === concluido(lista[i]);
+    return {
+      podeSubir: pode(i - 1),
+      podeDescer: pode(i + 1),
+      onMover: (passo: -1 | 1) => {
+        const ids = lista.map((o) => o.evento.id);
+        [ids[i], ids[i + passo]] = [ids[i + passo], ids[i]];
+        reordenarDia.mutate(
+          { data: lista[i].dataOcorrencia, eventoIds: ids },
+          { onError: (e: Error) => toast.error(e.message) },
+        );
+      },
+    };
+  }
+
   // Radar já aparece no grupo fixo — não duplica nas colunas do dia.
   const ocorrenciasPorDiaQuadro = useMemo(() => {
     const map = new Map<string, Ocorrencia[]>();
@@ -389,9 +492,9 @@ function Agenda() {
       arr.push(o);
       map.set(o.dataOcorrencia, arr);
     }
-    for (const arr of map.values()) arr.sort(ordenarOcorrencias);
+    for (const [dia, arr] of map) map.set(dia, ordenarDia(arr));
     return map;
-  }, [ocorrenciasDaSemana, ordenarOcorrencias]);
+  }, [ocorrenciasDaSemana, ordenarDia]);
 
   const radarDaSemana = useMemo(
     () =>
@@ -426,10 +529,10 @@ function Agenda() {
   // Radar já aparece no grupo fixo — não duplica na lista do dia.
   const ocorrenciasDoDia = useMemo(
     () =>
-      expandirOcorrencias(eventos, diaSelecionado, diaSelecionado)
-        .filter((o) => !o.evento.radar)
-        .sort(ordenarOcorrencias),
-    [eventos, diaSelecionado, ordenarOcorrencias],
+      ordenarDia(
+        expandirOcorrencias(eventos, diaSelecionado, diaSelecionado).filter((o) => !o.evento.radar),
+      ),
+    [eventos, diaSelecionado, ordenarDia],
   );
 
   /** Eventos passados (últimos 60 dias) sem conclusão — candidatos a reagendar. Aniversário não entra. */
@@ -689,10 +792,26 @@ function Agenda() {
                 moverEvento={moverEvento}
               />
 
-              <div className="mb-3 text-sm font-semibold text-foreground">
-                {fmtData(diaSelecionado)}
-                {diaSelecionado === hojeIso && (
-                  <span className="ml-1.5 text-xs font-normal text-muted-foreground">hoje</span>
+              <div className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
+                <span>
+                  {fmtData(diaSelecionado)}
+                  {diaSelecionado === hojeIso && (
+                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">hoje</span>
+                  )}
+                </span>
+                {ordemManual.some((p) => p.data === diaSelecionado) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      reordenarDia.mutate(
+                        { data: diaSelecionado, eventoIds: [] },
+                        { onError: (e: Error) => toast.error(e.message) },
+                      )
+                    }
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    ↺ Ordem por horário
+                  </button>
                 )}
               </div>
 
@@ -705,7 +824,7 @@ function Agenda() {
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {ocorrenciasDoDia.map((o) => {
+                  {ocorrenciasDoDia.map((o, i) => {
                     const concluido = conclusaoPorChave.has(
                       chaveOcorrencia(o.evento.id, o.dataOcorrencia),
                     );
@@ -719,6 +838,11 @@ function Agenda() {
                         atrasado={atrasado}
                         onClick={() => abrirEdicao(o.evento)}
                         onToggleConcluido={() => alternarConcluido(o)}
+                        acaoExtra={
+                          ocorrenciasDoDia.length > 1 && (
+                            <SetasOrdem {...ordemDoCard(ocorrenciasDoDia, i)} />
+                          )
+                        }
                       />
                     );
                   })}
@@ -782,7 +906,7 @@ function Agenda() {
                         {doDia.length === 0 ? (
                           <p className="px-0.5 text-xs text-muted-foreground">Nada por aqui.</p>
                         ) : (
-                          doDia.map((o) => {
+                          doDia.map((o, i) => {
                             const concluido = conclusaoPorChave.has(
                               chaveOcorrencia(o.evento.id, o.dataOcorrencia),
                             );
@@ -802,6 +926,7 @@ function Agenda() {
                                     dataAtual={o.dataOcorrencia}
                                     diasDaSemana={diasDaSemana}
                                     onMover={(novaData) => moverEvento(o.evento, novaData)}
+                                    ordem={ordemDoCard(doDia, i)}
                                   />
                                 }
                               />

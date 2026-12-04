@@ -75,6 +75,30 @@ export async function desmarcarConcluido(id: string) {
   if (error) throw error;
 }
 
+/** Mais recentes primeiro: se um dia passar do limite de linhas da API, só dias antigos ficam de fora. */
+export async function listOrdem() {
+  const { data, error } = await supabase
+    .from("agenda_ordem")
+    .select("evento_id, data, posicao")
+    .order("data", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+/** Grava a ordem de um dia inteiro (ids já na ordem desejada). */
+export async function salvarOrdemDoDia(data: string, eventoIds: string[]) {
+  const { error } = await supabase
+    .from("agenda_ordem")
+    .upsert(eventoIds.map((evento_id, posicao) => ({ evento_id, data, posicao })));
+  if (error) throw error;
+}
+
+/** Apaga a ordem manual do dia — ele volta à ordem cronológica. */
+export async function limparOrdemDoDia(data: string) {
+  const { error } = await supabase.from("agenda_ordem").delete().eq("data", data);
+  if (error) throw error;
+}
+
 function addDias(iso: string, n: number): string {
   const [a, m, d] = iso.split("-").map(Number);
   const dt = new Date(a, m - 1, d + n);

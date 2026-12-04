@@ -4,17 +4,21 @@ import {
   deleteEvento,
   deleteFotoEvento,
   desmarcarConcluido,
+  limparOrdemDoDia,
   listConclusoes,
   listEventos,
   listFotosEvento,
+  listOrdem,
   marcarConcluido,
+  salvarOrdemDoDia,
   updateEvento,
   uploadFotoEvento,
 } from "./service";
-import type { NovoEvento } from "./types";
+import type { NovoEvento, OrdemEvento } from "./types";
 
 const KEY = ["agenda-eventos"];
 const CONCLUSOES_KEY = ["agenda-conclusoes"];
+const ORDEM_KEY = ["agenda-ordem"];
 const fotosKey = (eventoId: string) => ["agenda-fotos", eventoId];
 
 export function useEventos() {
@@ -63,6 +67,36 @@ export function useDesmarcarConcluido() {
   return useMutation({
     mutationFn: (id: string) => desmarcarConcluido(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: CONCLUSOES_KEY }),
+  });
+}
+
+export function useOrdemAgenda() {
+  return useQuery({ queryKey: ORDEM_KEY, queryFn: listOrdem });
+}
+
+/**
+ * Regrava a ordem de um dia (lista vazia = volta à cronológica). Otimista, e em
+ * fila (scope) pra toques rápidos seguidos não se atropelarem no servidor.
+ */
+export function useReordenarDia() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ORDEM_KEY,
+    scope: { id: "agenda-ordem" },
+    mutationFn: ({ data, eventoIds }: { data: string; eventoIds: string[] }) =>
+      eventoIds.length > 0 ? salvarOrdemDoDia(data, eventoIds) : limparOrdemDoDia(data),
+    onMutate: async ({ data, eventoIds }) => {
+      await qc.cancelQueries({ queryKey: ORDEM_KEY });
+      qc.setQueryData<OrdemEvento[]>(ORDEM_KEY, (lista = []) => [
+        ...lista.filter((o) => o.data !== data),
+        ...eventoIds.map((evento_id, posicao) => ({ evento_id, data, posicao })),
+      ]);
+    },
+    // Só relê do servidor depois do último toque da fila (em erro, isso também desfaz).
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ORDEM_KEY }) === 1)
+        return qc.invalidateQueries({ queryKey: ORDEM_KEY });
+    },
   });
 }
 

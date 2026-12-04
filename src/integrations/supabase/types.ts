@@ -181,6 +181,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      agenda_ordem: {
+        Row: {
+          evento_id: string;
+          data: string;
+          user_id: string;
+          posicao: number;
+        };
+        Insert: {
+          evento_id: string;
+          data: string;
+          user_id?: string;
+          posicao: number;
+        };
+        Update: {
+          evento_id?: string;
+          data?: string;
+          user_id?: string;
+          posicao?: number;
+        };
+        Relationships: [];
+      };
       agenda_eventos: {
         Row: {
           id: string;

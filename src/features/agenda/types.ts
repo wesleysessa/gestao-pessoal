@@ -33,6 +33,12 @@ export type Ocorrencia = {
 
 export type Conclusao = Database["public"]["Tables"]["agenda_conclusoes"]["Row"];
 
+/** Posição manual de um evento num dia (só existe pros dias reordenados à mão). */
+export type OrdemEvento = Pick<
+  Database["public"]["Tables"]["agenda_ordem"]["Row"],
+  "evento_id" | "data" | "posicao"
+>;
+
 export type FotoEvento = Database["public"]["Tables"]["agenda_fotos"]["Row"];
 
 export type CorEvento =
