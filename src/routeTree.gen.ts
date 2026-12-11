@@ -24,6 +24,7 @@ import { Route as AuthenticatedMelhoriasRouteImport } from './routes/_authentica
 import { Route as AuthenticatedPrioridadesRouteImport } from './routes/_authenticated/prioridades'
 import { Route as AuthenticatedRotinasRouteImport } from './routes/_authenticated/rotinas'
 import { Route as AuthenticatedVocabularioRouteImport } from './routes/_authenticated/vocabulario'
+import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -103,6 +104,11 @@ const AuthenticatedVocabularioRoute =
     path: '/vocabulario',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/rotinas': typeof AuthenticatedRotinasRoute
   '/vocabulario': typeof AuthenticatedVocabularioRoute
+  '/oauth/consent': typeof OauthConsentRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/rotinas': typeof AuthenticatedRotinasRoute
   '/vocabulario': typeof AuthenticatedVocabularioRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/': typeof AuthenticatedIndexRoute
 }
 export interface FileRoutesById {
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/_authenticated/prioridades': typeof AuthenticatedPrioridadesRoute
   '/_authenticated/rotinas': typeof AuthenticatedRotinasRoute
   '/_authenticated/vocabulario': typeof AuthenticatedVocabularioRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
 }
 export interface FileRouteTypes {
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/prioridades'
     | '/rotinas'
     | '/vocabulario'
+    | '/oauth/consent'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/prioridades'
     | '/rotinas'
     | '/vocabulario'
+    | '/oauth/consent'
     | '/'
   id:
     | '__root__'
@@ -203,12 +214,14 @@ export interface FileRouteTypes {
     | '/_authenticated/prioridades'
     | '/_authenticated/rotinas'
     | '/_authenticated/vocabulario'
+    | '/oauth/consent'
     | '/_authenticated/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  OauthConsentRoute: typeof OauthConsentRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedVocabularioRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -359,6 +379,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  OauthConsentRoute: OauthConsentRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

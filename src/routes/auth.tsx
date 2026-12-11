@@ -12,13 +12,22 @@ import {
 } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { startSession } from "@/features/auth/idle";
+import { consumirRetornoOAuth } from "@/features/auth/retorno-oauth";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
   beforeLoad: async () => {
     // sessão persistida (sem rede) — se já está logado, vai direto pra home
     const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/" });
+    if (data.session) {
+      // veio da tela de autorização do Claude: volta pra ela
+      const retorno = consumirRetornoOAuth();
+      if (retorno) {
+        window.location.replace(retorno);
+        return;
+      }
+      throw redirect({ to: "/" });
+    }
   },
   component: AuthPage,
 });
@@ -96,7 +105,9 @@ function Login({ onBack }: { onBack: () => void }) {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw new Error("E-mail ou senha inválidos");
       startSession(keep); // política de expiração (7 dias com "manter conectado", senão 24h de inatividade)
-      navigate({ to: "/", replace: true });
+      const retorno = consumirRetornoOAuth();
+      if (retorno) window.location.replace(retorno);
+      else navigate({ to: "/", replace: true });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha no login");
     } finally {
