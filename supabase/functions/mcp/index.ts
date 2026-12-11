@@ -1,6 +1,7 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
-// "conector personalizado" que o Claude usa pra consultar e mexer na Agenda e
-// no Diário por conversa (inclusive ditada no celular).
+// "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
+// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário e Hidratação por
+// conversa (inclusive ditada no celular).
 //
 // Login: o Supabase Auth funciona como servidor OAuth 2.1 (o Claude se
 // registra sozinho e o usuário autoriza uma vez em /oauth/consent no app).
@@ -230,6 +231,243 @@ async function sincronizarHT(
   } catch (e) {
     return `Atenção: não consegui replicar no Home & Tech (${(e as Error).message}).`;
   }
+}
+
+// ---------------------------------------------------------------- fase 2: utilitários
+
+const COLUNAS_KANBAN = ["backlog", "a_fazer", "em_processamento", "concluido"] as const;
+const COLUNA_LABEL: Record<string, string> = {
+  backlog: "Backlog",
+  a_fazer: "A Fazer",
+  em_processamento: "Em Processamento",
+  concluido: "Concluído",
+};
+const PRIORIDADES_KANBAN = ["alta", "media", "baixa"] as const;
+const CORES_PRIORIDADE = ["vermelho", "amarelo", "verde"] as const;
+const CLASSES = ["adjetivo", "substantivo", "verbo", "outro", "phrasal_verb"] as const;
+const DIFICULDADES = ["verde", "amarelo", "vermelho"] as const;
+const UNIDADES = ["milhoes", "mil", "ac", "dc"] as const;
+type Unidade = (typeof UNIDADES)[number];
+
+function inteiro(v: unknown, campo: string, min: number, max: number): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
+    throw new Erro(`"${campo}" precisa ser um número inteiro de ${min} a ${max}.`);
+  return v;
+}
+
+function tem(busca: string | null, ...campos: (string | null | undefined)[]) {
+  return !busca || campos.some((c) => c?.toLowerCase().includes(busca));
+}
+
+/** Mesma conta de src/features/linha-do-tempo/util.ts (ano astronômico; negativo = a.C.). */
+const anoAtual = () => Number(hoje().slice(0, 4));
+
+function paraAno(valor: unknown, unidade: Unidade, campo: string): number {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0)
+    throw new Erro(`"${campo}" precisa ser um número positivo.`);
+  switch (unidade) {
+    case "milhoes":
+      return Math.round(anoAtual() - valor * 1_000_000);
+    case "mil":
+      return Math.round(anoAtual() - valor * 1_000);
+    case "ac":
+      return -Math.round(valor);
+    case "dc":
+      return Math.round(valor);
+  }
+}
+
+const milhar = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const num = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+function fmtAno(ano: number, unidade: string | null): string {
+  const atras = anoAtual() - ano;
+  const u =
+    (unidade as Unidade | null) ??
+    (atras >= 1_000_000 ? "milhoes" : atras >= 100_000 ? "mil" : ano < 0 ? "ac" : "dc");
+  const arred = (n: number) => Math.round(n * 1000) / 1000;
+  switch (u) {
+    case "milhoes": {
+      const v = arred(atras / 1_000_000);
+      return `${num(v)} ${v === 1 ? "milhão" : "milhões"} de anos atrás`;
+    }
+    case "mil":
+      return `${num(arred(atras / 1_000))} mil anos atrás`;
+    case "ac":
+      return `${milhar(Math.abs(ano))} a.C.`;
+    default:
+      return ano < 1000 ? `${ano} d.C.` : ano >= 10_000 ? milhar(ano) : String(ano);
+  }
+}
+
+type Fato = {
+  id: string;
+  titulo: string;
+  descricao: string | null;
+  ano: number;
+  unidade: string | null;
+  ano_fim: number | null;
+  unidade_fim: string | null;
+  ate_hoje: boolean;
+};
+type Fase = {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  pai_id: string | null;
+  inicio: number | null;
+  fim: number | null;
+};
+
+function quandoFato(f: Fato) {
+  const ini = fmtAno(f.ano, f.unidade);
+  if (f.ate_hoje) return `${ini} → hoje`;
+  return f.ano_fim == null ? ini : `${ini} → ${fmtAno(f.ano_fim, f.unidade_fim)}`;
+}
+
+function caminhoFase(fase: Fase, porId: Record<string, Fase>): string[] {
+  const nomes: string[] = [];
+  const vistos = new Set<string>();
+  let atual: Fase | undefined = fase;
+  while (atual && !vistos.has(atual.id)) {
+    vistos.add(atual.id);
+    nomes.unshift(atual.nome);
+    atual = atual.pai_id ? porId[atual.pai_id] : undefined;
+  }
+  return nomes;
+}
+
+/** Fase mais profunda que contém o ano (empate → intervalo mais curto), como no app. */
+function faseDoAno(ano: number, fases: Fase[]): string {
+  const porId = Object.fromEntries(fases.map((p) => [p.id, p]));
+  let melhor: string[] = [];
+  let melhorSpan = Infinity;
+  for (const p of fases) {
+    if (!((p.inicio == null || p.inicio <= ano) && (p.fim == null || ano < p.fim))) continue;
+    const caminho = caminhoFase(p, porId);
+    const span = p.inicio == null || p.fim == null ? Infinity : p.fim - p.inicio;
+    if (caminho.length > melhor.length || (caminho.length === melhor.length && span < melhorSpan)) {
+      melhor = caminho;
+      melhorSpan = span;
+    }
+  }
+  return melhor.join(" › ");
+}
+
+/** Datas início/fim de um fato a partir dos argumentos (só o que veio). */
+function camposFato(a: Args): Record<string, unknown> {
+  const c: Record<string, unknown> = {};
+  if ("titulo" in a) c.titulo = texto(a.titulo, "titulo", true);
+  if ("descricao" in a) c.descricao = texto(a.descricao, "descricao");
+  if ("valor" in a || "unidade" in a) {
+    const u = umDe(a.unidade, "unidade", UNIDADES);
+    c.ano = paraAno(a.valor, u, "valor");
+    c.unidade = u;
+  }
+  if ("valor_fim" in a || "unidade_fim" in a) {
+    if (a.valor_fim == null) {
+      c.ano_fim = null;
+      c.unidade_fim = null;
+    } else {
+      const u = umDe(a.unidade_fim, "unidade_fim", UNIDADES);
+      c.ano_fim = paraAno(a.valor_fim, u, "valor_fim");
+      c.unidade_fim = u;
+    }
+  }
+  if ("ate_hoje" in a) {
+    c.ate_hoje = a.ate_hoje === true;
+    if (c.ate_hoje) {
+      c.ano_fim = null;
+      c.unidade_fim = null;
+    }
+  }
+  return c;
+}
+
+/** Limites de um dia no fuso do Brasil (sem horário de verão desde 2019). */
+function limitesDoDia(dia: string) {
+  return { de: `${dia}T00:00:00-03:00`, ate: `${addDias(dia, 1)}T00:00:00-03:00` };
+}
+
+function diaLocal(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date(iso));
+}
+
+function horaLocal(iso: string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: FUSO,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+async function metaAguaEm(db: SupabaseClient, dia: string): Promise<number | null> {
+  const { data: metas, error } = await db
+    .from("agua_metas")
+    .select("quantidade_ml")
+    .lte("vigente_desde", dia)
+    .order("vigente_desde", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return metas?.[0]?.quantidade_ml ?? null;
+}
+
+async function proximaOrdemKanban(db: SupabaseClient, coluna: string): Promise<number> {
+  const { data: ultimos, error } = await db
+    .from("kanban_cartoes")
+    .select("ordem")
+    .eq("coluna", coluna)
+    .order("ordem", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return ultimos?.length ? ultimos[0].ordem + 1 : 0;
+}
+
+async function proximaOrdemPrioridade(db: SupabaseClient, cor: string): Promise<number> {
+  const { count, error } = await db
+    .from("prioridades")
+    .select("id", { count: "exact", head: true })
+    .eq("cor", cor);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+function resumoCartao(c: Record<string, any>) {
+  return {
+    cartao_id: c.id,
+    titulo: c.titulo,
+    descricao: c.descricao,
+    coluna: COLUNA_LABEL[c.coluna] ?? c.coluna,
+    prioridade: c.prioridade,
+    prazo: c.prazo,
+    escopo: c.escopo,
+    concluido_em: c.concluido_em ? diaLocal(c.concluido_em) : undefined,
+  };
+}
+
+function resumoPrioridade(p: Record<string, any>) {
+  return {
+    prioridade_id: p.id,
+    titulo: p.titulo,
+    descricao: p.descricao,
+    cor: p.cor,
+    escopo: p.escopo,
+    concluida: p.concluida,
+  };
+}
+
+function resumoPalavra(v: Record<string, any>) {
+  return {
+    palavra_id: v.id,
+    termo: v.termo,
+    traducao: v.traducao,
+    idioma: v.idioma,
+    classe: v.classe_gramatical,
+    exemplo: v.exemplo,
+    antonimo: v.antonimo,
+    dificuldade: v.dificuldade,
+    data: v.data,
+  };
 }
 
 // ---------------------------------------------------------------- ferramentas
@@ -614,6 +852,654 @@ const FERRAMENTAS: {
       return { atualizada: { entrada_id: id, data: atual.data, campos: Object.keys(campos) } };
     },
   },
+
+  // ------------------------------------------------------------ Kanban
+  {
+    name: "kanban_consultar",
+    title: "Consultar Kanban",
+    description:
+      "Lista os cartões do Kanban (colunas Backlog, A Fazer, Em Processamento, Concluído), na ordem do quadro. Por padrão não traz os concluídos.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        coluna: { type: "string", enum: COLUNAS_KANBAN },
+        escopo: { type: "string", enum: ESCOPOS },
+        busca: { type: "string", description: "Trecho do título ou da descrição." },
+        incluir_concluidos: {
+          type: "boolean",
+          description: "Traz também os concluídos (os 30 mais recentes).",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const busca = texto(a.busca, "busca")?.toLowerCase() ?? null;
+      let q = db.from("kanban_cartoes").select("*");
+      if (a.coluna) q = q.eq("coluna", umDe(a.coluna, "coluna", COLUNAS_KANBAN));
+      if (a.escopo) q = q.eq("escopo", umDe(a.escopo, "escopo", ESCOPOS));
+      const { data: linhas, error } = await q
+        .order("ordem", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      const querConcluidos = a.incluir_concluidos === true || a.coluna === "concluido";
+      const filtrados = (linhas ?? []).filter((c) => tem(busca, c.titulo, c.descricao));
+      const abertos = filtrados.filter((c) => c.coluna !== "concluido");
+      const concluidos = querConcluidos
+        ? filtrados
+            .filter((c) => c.coluna === "concluido")
+            .sort((x, y) => String(y.concluido_em).localeCompare(String(x.concluido_em)))
+            .slice(0, 30)
+        : [];
+      const ordenados = [...abertos, ...concluidos].sort(
+        (x, y) => COLUNAS_KANBAN.indexOf(x.coluna) - COLUNAS_KANBAN.indexOf(y.coluna),
+      );
+      return { total: ordenados.length, cartoes: ordenados.map(resumoCartao) };
+    },
+  },
+  {
+    name: "kanban_criar",
+    title: "Criar cartão no Kanban",
+    description:
+      "Cria um cartão no Kanban (entra no fim da coluna). Padrão: coluna Backlog, prioridade média, escopo pessoal.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        coluna: { type: "string", enum: COLUNAS_KANBAN },
+        prioridade: { type: "string", enum: PRIORIDADES_KANBAN },
+        prazo: { type: "string", description: "AAAA-MM-DD, opcional." },
+        escopo: { type: "string", enum: ESCOPOS },
+      },
+      required: ["titulo"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const coluna = a.coluna ? umDe(a.coluna, "coluna", COLUNAS_KANBAN) : "backlog";
+      const agora = new Date().toISOString();
+      const { data: criado, error } = await db
+        .from("kanban_cartoes")
+        .insert({
+          titulo: texto(a.titulo, "titulo", true),
+          descricao: texto(a.descricao, "descricao"),
+          coluna,
+          prioridade: a.prioridade ? umDe(a.prioridade, "prioridade", PRIORIDADES_KANBAN) : "media",
+          prazo: a.prazo ? data(a.prazo, "prazo") : null,
+          escopo: a.escopo ? umDe(a.escopo, "escopo", ESCOPOS) : "pessoal",
+          ordem: await proximaOrdemKanban(db, coluna),
+          movido_em: agora,
+          concluido_em: coluna === "concluido" ? agora : null,
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return { criado: resumoCartao(criado) };
+    },
+  },
+  {
+    name: "kanban_editar",
+    title: "Editar ou mover cartão",
+    description:
+      "Altera um cartão do Kanban (use cartao_id de kanban_consultar). Mande só o que muda. Para mover de coluna (ex.: concluir), mande 'coluna' — ele vai para o fim da coluna nova.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cartao_id: { type: "string" },
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        coluna: { type: "string", enum: COLUNAS_KANBAN },
+        prioridade: { type: "string", enum: PRIORIDADES_KANBAN },
+        prazo: { type: "string", description: "AAAA-MM-DD; vazio tira o prazo." },
+        escopo: { type: "string", enum: ESCOPOS },
+      },
+      required: ["cartao_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const id = texto(a.cartao_id, "cartao_id", true)!;
+      const { data: antes, error: e1 } = await db
+        .from("kanban_cartoes")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!antes) throw new Erro("Cartão não encontrado.");
+      const agora = new Date().toISOString();
+      const c: Record<string, unknown> = {};
+      if ("titulo" in a) c.titulo = texto(a.titulo, "titulo", true);
+      if ("descricao" in a) c.descricao = texto(a.descricao, "descricao");
+      if ("prioridade" in a) c.prioridade = umDe(a.prioridade, "prioridade", PRIORIDADES_KANBAN);
+      if ("prazo" in a) c.prazo = a.prazo ? data(a.prazo, "prazo") : null;
+      if ("escopo" in a) c.escopo = umDe(a.escopo, "escopo", ESCOPOS);
+      if ("coluna" in a) {
+        const coluna = umDe(a.coluna, "coluna", COLUNAS_KANBAN);
+        if (coluna !== antes.coluna) {
+          c.coluna = coluna;
+          c.ordem = await proximaOrdemKanban(db, coluna);
+          c.movido_em = agora;
+          c.concluido_em = coluna === "concluido" ? agora : null;
+        }
+      }
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const { data: depois, error } = await db
+        .from("kanban_cartoes")
+        .update({ ...c, updated_at: agora })
+        .eq("id", id)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return { atualizado: resumoCartao(depois) };
+    },
+  },
+
+  // ------------------------------------------------------------ Prioridades
+  {
+    name: "prioridades_consultar",
+    title: "Consultar prioridades",
+    description:
+      "Lista as Prioridades (vermelho = urgente, amarelo = médio, verde = tranquilo), na ordem do app. Por padrão só as em aberto.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        escopo: { type: "string", enum: ESCOPOS },
+        incluir_concluidas: { type: "boolean" },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      let q = db.from("prioridades").select("*");
+      if (a.escopo) q = q.eq("escopo", umDe(a.escopo, "escopo", ESCOPOS));
+      if (a.incluir_concluidas !== true) q = q.eq("concluida", false);
+      const { data: linhas, error } = await q.order("ordem", { ascending: true });
+      if (error) throw error;
+      const lista = (linhas ?? []).sort(
+        (x, y) =>
+          Number(x.concluida) - Number(y.concluida) ||
+          CORES_PRIORIDADE.indexOf(x.cor) - CORES_PRIORIDADE.indexOf(y.cor) ||
+          x.ordem - y.ordem,
+      );
+      return { total: lista.length, prioridades: lista.map(resumoPrioridade) };
+    },
+  },
+  {
+    name: "prioridades_criar",
+    title: "Criar prioridade",
+    description:
+      "Cria um item em Prioridades. Cor: vermelho (urgente), amarelo (médio, padrão) ou verde (tranquilo). Escopo padrão: profissional.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        cor: { type: "string", enum: CORES_PRIORIDADE },
+        escopo: { type: "string", enum: ESCOPOS },
+      },
+      required: ["titulo"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const cor = a.cor ? umDe(a.cor, "cor", CORES_PRIORIDADE) : "amarelo";
+      const { data: criada, error } = await db
+        .from("prioridades")
+        .insert({
+          titulo: texto(a.titulo, "titulo", true),
+          descricao: texto(a.descricao, "descricao"),
+          cor,
+          escopo: a.escopo ? umDe(a.escopo, "escopo", ESCOPOS) : "profissional",
+          concluida: false,
+          ordem: await proximaOrdemPrioridade(db, cor),
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return { criada: resumoPrioridade(criada) };
+    },
+  },
+  {
+    name: "prioridades_editar",
+    title: "Editar ou concluir prioridade",
+    description:
+      "Altera uma prioridade (use prioridade_id de prioridades_consultar): título, descrição, cor, escopo ou concluida (true conclui, false reabre). Mande só o que muda.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prioridade_id: { type: "string" },
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        cor: { type: "string", enum: CORES_PRIORIDADE },
+        escopo: { type: "string", enum: ESCOPOS },
+        concluida: { type: "boolean" },
+      },
+      required: ["prioridade_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const id = texto(a.prioridade_id, "prioridade_id", true)!;
+      const { data: antes, error: e1 } = await db
+        .from("prioridades")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!antes) throw new Erro("Prioridade não encontrada.");
+      const c: Record<string, unknown> = {};
+      if ("titulo" in a) c.titulo = texto(a.titulo, "titulo", true);
+      if ("descricao" in a) c.descricao = texto(a.descricao, "descricao");
+      if ("escopo" in a) c.escopo = umDe(a.escopo, "escopo", ESCOPOS);
+      if ("concluida" in a) c.concluida = a.concluida === true;
+      if ("cor" in a) {
+        const cor = umDe(a.cor, "cor", CORES_PRIORIDADE);
+        if (cor !== antes.cor) {
+          c.cor = cor;
+          c.ordem = await proximaOrdemPrioridade(db, cor);
+        }
+      }
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const { data: depois, error } = await db
+        .from("prioridades")
+        .update({ ...c, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return { atualizada: resumoPrioridade(depois) };
+    },
+  },
+
+  // ------------------------------------------------------------ Linha do Tempo
+  {
+    name: "linha_consultar",
+    title: "Consultar Linha do Tempo",
+    description:
+      "Lista as fases (divisões da história, com subfases) e os fatos da Linha do Tempo em ordem cronológica, cada fato com a fase em que cai. Filtre por trecho de texto e/ou por fase.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Trecho do título ou da descrição do fato." },
+        fase: { type: "string", description: "Nome (ou parte) de uma fase, ex.: Idade Média." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const busca = texto(a.busca, "busca")?.toLowerCase() ?? null;
+      const filtroFase = texto(a.fase, "fase")?.toLowerCase() ?? null;
+      const [{ data: f1, error: e1 }, { data: f2, error: e2 }] = await Promise.all([
+        db.from("linha_periodos").select("*"),
+        db.from("linha_eventos").select("*").order("ano", { ascending: true }),
+      ]);
+      if (e1) throw e1;
+      if (e2) throw e2;
+      const fases = (f1 ?? []) as Fase[];
+      const porId = Object.fromEntries(fases.map((p) => [p.id, p]));
+      const fatos = ((f2 ?? []) as Fato[])
+        .map((f) => ({ f, fase: faseDoAno(f.ano, fases) }))
+        .filter(
+          ({ f, fase }) =>
+            tem(busca, f.titulo, f.descricao) &&
+            (!filtroFase || fase.toLowerCase().includes(filtroFase)),
+        );
+      return {
+        fases: fases
+          .map((p) => ({
+            caminho: caminhoFase(p, porId).join(" › "),
+            de: p.inicio == null ? "início dos tempos" : fmtAno(p.inicio, null),
+            ate: p.fim == null ? "hoje" : fmtAno(p.fim, null),
+            observacoes: p.descricao ?? undefined,
+            inicio: p.inicio,
+          }))
+          .sort((x, y) => (x.inicio ?? -Infinity) - (y.inicio ?? -Infinity))
+          .map(({ inicio: _, ...p }) => p),
+        total_fatos: fatos.length,
+        fatos: fatos.slice(0, 200).map(({ f, fase }) => ({
+          fato_id: f.id,
+          titulo: f.titulo,
+          quando: quandoFato(f),
+          fase,
+          descricao: f.descricao ?? undefined,
+        })),
+      };
+    },
+  },
+  {
+    name: "linha_adicionar_fato",
+    title: "Adicionar fato à Linha do Tempo",
+    description:
+      "Registra um fato histórico. A data é 'valor' + 'unidade': milhoes (milhões de anos atrás, ex.: 66), mil (mil anos atrás, ex.: 300), ac (antes de Cristo, ex.: 3500) ou dc (depois de Cristo, ex.: 1789). Para um período com duração, mande também valor_fim/unidade_fim; para algo que continua até hoje, ate_hoje=true. A fase é deduzida da data.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        valor: { type: "number" },
+        unidade: { type: "string", enum: UNIDADES },
+        valor_fim: { type: "number" },
+        unidade_fim: { type: "string", enum: UNIDADES },
+        ate_hoje: { type: "boolean" },
+      },
+      required: ["titulo", "valor", "unidade"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const c = camposFato(a);
+      if (c.ano_fim != null && (c.ano_fim as number) <= (c.ano as number))
+        throw new Erro("O fim precisa ser depois do início.");
+      const { data: criado, error } = await db.from("linha_eventos").insert(c).select("*").single();
+      if (error) throw error;
+      const { data: fases } = await db.from("linha_periodos").select("*");
+      const f = criado as Fato;
+      return {
+        criado: {
+          fato_id: f.id,
+          titulo: f.titulo,
+          quando: quandoFato(f),
+          fase: faseDoAno(f.ano, (fases ?? []) as Fase[]),
+        },
+      };
+    },
+  },
+  {
+    name: "linha_editar_fato",
+    title: "Editar fato da Linha do Tempo",
+    description:
+      "Altera um fato (use fato_id de linha_consultar). Mande só o que muda; datas vão sempre em par valor+unidade (ou valor_fim+unidade_fim; valor_fim nulo tira o fim).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        fato_id: { type: "string" },
+        titulo: { type: "string" },
+        descricao: { type: "string" },
+        valor: { type: "number" },
+        unidade: { type: "string", enum: UNIDADES },
+        valor_fim: { type: ["number", "null"] },
+        unidade_fim: { type: "string", enum: UNIDADES },
+        ate_hoje: { type: "boolean" },
+      },
+      required: ["fato_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const id = texto(a.fato_id, "fato_id", true)!;
+      const { data: antes, error: e1 } = await db
+        .from("linha_eventos")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!antes) throw new Erro("Fato não encontrado.");
+      const { fato_id: _, ...resto } = a;
+      const c = camposFato(resto);
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const final = { ...(antes as Fato), ...c } as Fato;
+      if (c.ano_fim != null && final.ate_hoje && !("ate_hoje" in c)) c.ate_hoje = false;
+      if (final.ano_fim != null && final.ano_fim <= final.ano && !c.ate_hoje)
+        throw new Erro("O fim precisa ser depois do início.");
+      const { data: depois, error } = await db
+        .from("linha_eventos")
+        .update({ ...c, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select("*")
+        .single();
+      if (error) throw error;
+      const f = depois as Fato;
+      return { atualizado: { fato_id: f.id, titulo: f.titulo, quando: quandoFato(f) } };
+    },
+  },
+
+  // ------------------------------------------------------------ Vocabulário
+  {
+    name: "vocabulario_consultar",
+    title: "Consultar vocabulário",
+    description:
+      "Lista palavras do Vocabulário (mais recentes primeiro), com filtro por trecho e por idioma. Use também para saber o nome exato dos idiomas já usados.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Trecho do termo, tradução, exemplo ou antônimo." },
+        idioma: { type: "string" },
+        limite: { type: "integer", minimum: 1, maximum: 200, description: "Padrão 30." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const busca = texto(a.busca, "busca")?.toLowerCase() ?? null;
+      const idioma = texto(a.idioma, "idioma")?.toLowerCase() ?? null;
+      const limite = a.limite == null ? 30 : inteiro(a.limite, "limite", 1, 200);
+      const { data: linhas, error } = await db
+        .from("vocabulario")
+        .select("*")
+        .order("data", { ascending: false })
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const todas = linhas ?? [];
+      const lista = todas.filter(
+        (v) =>
+          (!idioma || v.idioma.toLowerCase() === idioma) &&
+          tem(busca, v.termo, v.traducao, v.exemplo, v.antonimo),
+      );
+      return {
+        idiomas: [...new Set(todas.map((v) => v.idioma))],
+        total_no_vocabulario: todas.length,
+        encontradas: lista.length,
+        palavras: lista.slice(0, limite).map(resumoPalavra),
+      };
+    },
+  },
+  {
+    name: "vocabulario_adicionar",
+    title: "Adicionar palavra ao vocabulário",
+    description:
+      "Adiciona uma palavra/expressão ao Vocabulário (data de hoje). Use o mesmo nome de idioma já cadastrado (veja vocabulario_consultar). Se a palavra já existir, não duplica — avisa e devolve a existente.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        termo: { type: "string" },
+        traducao: { type: "string" },
+        idioma: { type: "string", description: "Ex.: Inglês. Padrão: Geral." },
+        classe: { type: "string", enum: CLASSES, description: "Classe gramatical." },
+        exemplo: { type: "string", description: "Frase de exemplo." },
+        antonimo: { type: "string" },
+        dificuldade: {
+          type: "string",
+          enum: DIFICULDADES,
+          description: "verde fácil, amarelo médio (padrão), vermelho difícil.",
+        },
+      },
+      required: ["termo", "traducao"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const termo = texto(a.termo, "termo", true)!;
+      const idioma = texto(a.idioma, "idioma") ?? "Geral";
+      const { data: iguais, error: e1 } = await db
+        .from("vocabulario")
+        .select("*")
+        .ilike("termo", termo.replace(/[%_\\]/g, "\\$&"))
+        .ilike("idioma", idioma.replace(/[%_\\]/g, "\\$&"))
+        .limit(1);
+      if (e1) throw e1;
+      if (iguais?.length)
+        return {
+          aviso: "Essa palavra já está no vocabulário.",
+          existente: resumoPalavra(iguais[0]),
+        };
+      const { data: criada, error } = await db
+        .from("vocabulario")
+        .insert({
+          termo,
+          traducao: texto(a.traducao, "traducao", true),
+          idioma,
+          classe_gramatical: a.classe ? umDe(a.classe, "classe", CLASSES) : null,
+          exemplo: texto(a.exemplo, "exemplo"),
+          antonimo: texto(a.antonimo, "antonimo"),
+          dificuldade: a.dificuldade ? umDe(a.dificuldade, "dificuldade", DIFICULDADES) : "amarelo",
+          data: hoje(),
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return { criada: resumoPalavra(criada) };
+    },
+  },
+  {
+    name: "vocabulario_editar",
+    title: "Editar palavra do vocabulário",
+    description:
+      "Altera uma palavra (use palavra_id de vocabulario_consultar): tradução, exemplo, antônimo, classe, idioma, dificuldade ou o próprio termo. Mande só o que muda.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        palavra_id: { type: "string" },
+        termo: { type: "string" },
+        traducao: { type: "string" },
+        idioma: { type: "string" },
+        classe: { type: "string", enum: CLASSES },
+        exemplo: { type: "string" },
+        antonimo: { type: "string" },
+        dificuldade: { type: "string", enum: DIFICULDADES },
+      },
+      required: ["palavra_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const id = texto(a.palavra_id, "palavra_id", true)!;
+      const c: Record<string, unknown> = {};
+      if ("termo" in a) c.termo = texto(a.termo, "termo", true);
+      if ("traducao" in a) c.traducao = texto(a.traducao, "traducao", true);
+      if ("idioma" in a) c.idioma = texto(a.idioma, "idioma") ?? "Geral";
+      if ("classe" in a) c.classe_gramatical = a.classe ? umDe(a.classe, "classe", CLASSES) : null;
+      if ("exemplo" in a) c.exemplo = texto(a.exemplo, "exemplo");
+      if ("antonimo" in a) c.antonimo = texto(a.antonimo, "antonimo");
+      if ("dificuldade" in a) c.dificuldade = umDe(a.dificuldade, "dificuldade", DIFICULDADES);
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const { data: depois, error } = await db
+        .from("vocabulario")
+        .update(c)
+        .eq("id", id)
+        .select("*")
+        .maybeSingle();
+      if (error) throw error;
+      if (!depois) throw new Erro("Palavra não encontrada.");
+      return { atualizada: resumoPalavra(depois) };
+    },
+  },
+
+  // ------------------------------------------------------------ Hidratação
+  {
+    name: "agua_consultar",
+    title: "Consultar hidratação",
+    description:
+      "Quanto de água o usuário bebeu, comparado com a meta. Sem argumentos = hoje, com cada registro e horário. Com 'dias' (até 30), um resumo por dia terminando hoje.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        data: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." },
+        dias: { type: "integer", minimum: 1, maximum: 30 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const ate = a.data ? data(a.data, "data") : hoje();
+      const dias = a.dias == null ? 1 : inteiro(a.dias, "dias", 1, 30);
+      const de = addDias(ate, -(dias - 1));
+      const { data: registros, error } = await db
+        .from("agua_registros")
+        .select("quantidade_ml, registrado_em")
+        .gte("registrado_em", limitesDoDia(de).de)
+        .lt("registrado_em", limitesDoDia(ate).ate)
+        .order("registrado_em", { ascending: true });
+      if (error) throw error;
+      const { data: metas, error: e2 } = await db
+        .from("agua_metas")
+        .select("quantidade_ml, vigente_desde")
+        .lte("vigente_desde", ate)
+        .order("vigente_desde", { ascending: true });
+      if (e2) throw e2;
+      const metaEm = (dia: string) => {
+        let m: number | null = null;
+        for (const x of metas ?? []) if (x.vigente_desde <= dia) m = x.quantidade_ml;
+        return m;
+      };
+      const porDia: {
+        data: string;
+        dia_da_semana: string;
+        total_ml: number;
+        meta_ml: number | null;
+      }[] = [];
+      for (let d = de; d <= ate; d = addDias(d, 1)) {
+        const total = (registros ?? [])
+          .filter((r) => diaLocal(r.registrado_em) === d)
+          .reduce((s, r) => s + r.quantidade_ml, 0);
+        porDia.push({
+          data: d,
+          dia_da_semana: diaDaSemana(d),
+          total_ml: total,
+          meta_ml: metaEm(d),
+        });
+      }
+      if (dias === 1)
+        return {
+          ...porDia[0],
+          falta_ml: porDia[0].meta_ml
+            ? Math.max(0, porDia[0].meta_ml - porDia[0].total_ml)
+            : undefined,
+          registros: (registros ?? []).map((r) => ({
+            hora: horaLocal(r.registrado_em),
+            ml: r.quantidade_ml,
+          })),
+        };
+      return {
+        dias: porDia,
+        dias_que_bateram_a_meta: porDia.filter((d) => d.meta_ml && d.total_ml >= d.meta_ml).length,
+      };
+    },
+  },
+  {
+    name: "agua_registrar",
+    title: "Registrar água",
+    description:
+      "Registra água bebida agora (em ml; ex.: um copo = 250, uma garrafa = 500). Devolve o total do dia e quanto falta para a meta.",
+    inputSchema: {
+      type: "object",
+      properties: { quantidade_ml: { type: "integer", minimum: 1, maximum: 3000 } },
+      required: ["quantidade_ml"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const ml = inteiro(a.quantidade_ml, "quantidade_ml", 1, 3000);
+      const { error } = await db.from("agua_registros").insert({ quantidade_ml: ml });
+      if (error) throw error;
+      const dia = hoje();
+      const { data: registros, error: e2 } = await db
+        .from("agua_registros")
+        .select("quantidade_ml")
+        .gte("registrado_em", limitesDoDia(dia).de)
+        .lt("registrado_em", limitesDoDia(dia).ate);
+      if (e2) throw e2;
+      const total = (registros ?? []).reduce((s, r) => s + r.quantidade_ml, 0);
+      const meta = await metaAguaEm(db, dia);
+      return {
+        registrado_ml: ml,
+        total_hoje_ml: total,
+        meta_ml: meta,
+        falta_ml: meta ? Math.max(0, meta - total) : undefined,
+        bateu_a_meta: meta ? total >= meta : undefined,
+      };
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- JSON-RPC
@@ -638,9 +1524,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "1.0.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "2.0.0" },
         instructions:
-          "Agenda Pessoal e Diário do usuário (app Gestão Pessoal, Brasil, fuso America/Sao_Paulo). Responda em português. Para datas relativas, chame data_atual. Antes de editar ou concluir, localize o compromisso com agenda_consultar. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
