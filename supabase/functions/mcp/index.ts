@@ -1,6 +1,7 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
 // "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
-// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário e Hidratação por
+// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário e Hidratação — e
+// panoramas do dia/semana que cruzam todos eles — por
 // conversa (inclusive ditada no celular).
 //
 // Login: o Supabase Auth funciona como servidor OAuth 2.1 (o Claude se
@@ -470,6 +471,83 @@ function resumoPalavra(v: Record<string, any>) {
   };
 }
 
+// ---------------------------------------------------------------- fase 3: panorama
+
+/** Ocorrências da agenda num intervalo, cada uma com a marca de concluída. */
+async function compromissosEntre(db: SupabaseClient, de: string, ate: string) {
+  const [{ data: eventos, error: e1 }, { data: conclusoes, error: e2 }] = await Promise.all([
+    db.from("agenda_eventos").select("*").lte("data", ate),
+    db.from("agenda_conclusoes").select("evento_id, data").gte("data", de).lte("data", ate),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  const feitos = new Set((conclusoes ?? []).map((c) => `${c.evento_id}|${c.data}`));
+  return expandir((eventos ?? []) as Evento[], de, ate).map((o) => ({
+    ...o,
+    concluido: feitos.has(`${o.evento.id}|${o.data}`),
+  }));
+}
+
+function itemAgenda(o: { evento: Evento; data: string; concluido: boolean }) {
+  const r = resumoEvento(o.evento);
+  return {
+    evento_id: r.evento_id,
+    data: o.data,
+    horario: r.horario,
+    titulo: r.titulo,
+    local: r.local ?? undefined,
+    escopo: r.escopo,
+    concluido: o.concluido,
+    tarefa_do_kanban: (o.evento as Evento & { kanban_cartao_id?: string }).kanban_cartao_id
+      ? true
+      : undefined,
+  };
+}
+
+async function aguaPorDia(db: SupabaseClient, de: string, ate: string) {
+  const [{ data: registros, error: e1 }, { data: metas, error: e2 }] = await Promise.all([
+    db
+      .from("agua_registros")
+      .select("quantidade_ml, registrado_em")
+      .gte("registrado_em", limitesDoDia(de).de)
+      .lt("registrado_em", limitesDoDia(ate).ate),
+    db
+      .from("agua_metas")
+      .select("quantidade_ml, vigente_desde")
+      .lte("vigente_desde", ate)
+      .order("vigente_desde", { ascending: true }),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  const dias: { data: string; total_ml: number; meta_ml: number | null }[] = [];
+  for (let d = de; d <= ate; d = addDias(d, 1)) {
+    let meta: number | null = null;
+    for (const m of metas ?? []) if (m.vigente_desde <= d) meta = m.quantidade_ml;
+    const total = (registros ?? [])
+      .filter((r) => diaLocal(r.registrado_em) === d)
+      .reduce((s, r) => s + r.quantidade_ml, 0);
+    dias.push({ data: d, total_ml: total, meta_ml: meta });
+  }
+  return dias;
+}
+
+async function abertosKanbanEPrioridades(db: SupabaseClient) {
+  const [{ data: cartoes, error: e1 }, { data: prioridades, error: e2 }] = await Promise.all([
+    db
+      .from("kanban_cartoes")
+      .select("*")
+      .neq("coluna", "concluido")
+      .order("ordem", { ascending: true }),
+    db.from("prioridades").select("*").eq("concluida", false).order("ordem", { ascending: true }),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  return { cartoes: cartoes ?? [], prioridades: prioridades ?? [] };
+}
+
+const contarPorCor = (lista: Record<string, any>[]) =>
+  Object.fromEntries(CORES_PRIORIDADE.map((c) => [c, lista.filter((p) => p.cor === c).length]));
+
 // ---------------------------------------------------------------- ferramentas
 
 type Ctx = { db: SupabaseClient; token: string };
@@ -606,17 +684,35 @@ const FERRAMENTAS: {
     name: "agenda_criar",
     title: "Criar compromisso",
     description:
-      "Cria um compromisso na Agenda Pessoal. Confirme com o usuário data e horário quando houver qualquer dúvida. Compromissos de trabalho devem usar escopo 'profissional'.",
+      "Cria um compromisso na Agenda Pessoal. Confirme com o usuário data e horário quando houver qualquer dúvida. Compromissos de trabalho devem usar escopo 'profissional'. Para reservar um horário para uma tarefa do Kanban, passe kanban_cartao_id — o cartão passa a mostrar esse agendamento no app.",
     inputSchema: {
       type: "object",
-      properties: CAMPOS_EVENTO,
+      properties: {
+        ...CAMPOS_EVENTO,
+        kanban_cartao_id: {
+          type: "string",
+          description: "cartao_id (de kanban_consultar) da tarefa que este horário atende.",
+        },
+      },
       required: ["titulo", "data"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     run: async (a, { db, token }) => {
-      const campos = camposEvento(a);
+      const { kanban_cartao_id: cartaoId, ...resto } = a;
+      const campos = camposEvento(resto);
       if (!("hora_inicio" in campos)) campos.dia_inteiro = true;
+      if (cartaoId) {
+        const id = texto(cartaoId, "kanban_cartao_id", true)!;
+        const { data: cartao, error: e0 } = await db
+          .from("kanban_cartoes")
+          .select("id")
+          .eq("id", id)
+          .maybeSingle();
+        if (e0) throw e0;
+        if (!cartao) throw new Erro("Cartão do Kanban não encontrado.");
+        campos.kanban_cartao_id = id;
+      }
       const { data: criado, error } = await db
         .from("agenda_eventos")
         .insert(campos)
@@ -1500,6 +1596,150 @@ const FERRAMENTAS: {
       };
     },
   },
+
+  // ------------------------------------------------------------ Panoramas (vários módulos)
+  {
+    name: "panorama_do_dia",
+    title: "Panorama do dia",
+    description:
+      "Tudo o que importa num dia, numa chamada só: compromissos da agenda (e o que ficou pendente nos últimos 7 dias), tarefas do Kanban em andamento ou com prazo vencendo, prioridades urgentes, água bebida x meta e se o diário já foi escrito. Use para 'como está meu dia', 'organiza meu dia', 'o que é mais importante hoje'.",
+    inputSchema: {
+      type: "object",
+      properties: { data: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const h = hoje();
+      const dia = a.data ? data(a.data, "data") : h;
+      const [agenda, atrasados, { cartoes, prioridades }, agua, diario] = await Promise.all([
+        compromissosEntre(db, dia, dia),
+        compromissosEntre(db, addDias(dia, -7), addDias(dia, -1)),
+        abertosKanbanEPrioridades(db),
+        aguaPorDia(db, dia, dia),
+        db.from("diario").select("id", { count: "exact", head: true }).eq("data", dia),
+      ]);
+      if (diario.error) throw diario.error;
+      const limitePrazo = addDias(dia, 3);
+      const comPrazo = cartoes
+        .filter((c) => c.prazo && c.prazo <= limitePrazo)
+        .sort((x, y) => x.prazo.localeCompare(y.prazo));
+      const emAndamento = cartoes.filter(
+        (c) => c.coluna === "em_processamento" && !comPrazo.includes(c),
+      );
+      const [ag] = agua;
+      return {
+        data: dia,
+        dia_da_semana: diaDaSemana(dia),
+        agenda: agenda.map(itemAgenda),
+        agenda_pendente_dos_ultimos_7_dias: atrasados
+          .filter((o) => !o.concluido && !o.evento.aniversario)
+          .slice(-10)
+          .map(itemAgenda),
+        kanban: {
+          prazo_vencido_ou_ate_3_dias: comPrazo.map((c) => ({
+            ...resumoCartao(c),
+            atrasado: c.prazo < dia || undefined,
+          })),
+          em_processamento: emAndamento.map(resumoCartao),
+          quantos_a_fazer: cartoes.filter((c) => c.coluna === "a_fazer").length,
+          quantos_no_backlog: cartoes.filter((c) => c.coluna === "backlog").length,
+        },
+        prioridades: {
+          urgentes_vermelhas: prioridades.filter((p) => p.cor === "vermelho").map(resumoPrioridade),
+          abertas_por_cor: contarPorCor(prioridades),
+        },
+        agua: {
+          total_ml: ag.total_ml,
+          meta_ml: ag.meta_ml,
+          falta_ml: ag.meta_ml ? Math.max(0, ag.meta_ml - ag.total_ml) : undefined,
+        },
+        diario_escrito: (diario.count ?? 0) > 0,
+      };
+    },
+  },
+  {
+    name: "panorama_da_semana",
+    title: "Panorama da semana",
+    description:
+      "Visão da semana: os próximos 7 dias (agenda dia a dia, prazos do Kanban, prioridades em aberto) e um balanço dos últimos 7 dias (compromissos cumpridos, tarefas concluídas, dias que bateram a meta de água, diário: quantas entradas e humor médio). Use para 'como está minha semana', 'planeja minha semana', 'como foi minha semana'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inicio: {
+          type: "string",
+          description: "Primeiro dia dos próximos 7 (AAAA-MM-DD; padrão: hoje).",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const inicio = a.inicio ? data(a.inicio, "inicio") : hoje();
+      const fim = addDias(inicio, 6);
+      const passadoDe = addDias(inicio, -7);
+      const passadoAte = addDias(inicio, -1);
+      const [proximos, passados, { cartoes, prioridades }, agua, diario, concluidos] =
+        await Promise.all([
+          compromissosEntre(db, inicio, fim),
+          compromissosEntre(db, passadoDe, passadoAte),
+          abertosKanbanEPrioridades(db),
+          aguaPorDia(db, passadoDe, passadoAte),
+          db.from("diario").select("humor").gte("data", passadoDe).lte("data", passadoAte),
+          db
+            .from("kanban_cartoes")
+            .select("titulo")
+            .eq("coluna", "concluido")
+            .gte("concluido_em", limitesDoDia(passadoDe).de)
+            .lt("concluido_em", limitesDoDia(passadoAte).ate),
+        ]);
+      if (diario.error) throw diario.error;
+      if (concluidos.error) throw concluidos.error;
+      const humores = (diario.data ?? []).map((d) => d.humor).filter((x) => x != null);
+      const semAniversario = passados.filter((o) => !o.evento.aniversario);
+      const dias = [];
+      for (let d = inicio; d <= fim; d = addDias(d, 1))
+        dias.push({
+          data: d,
+          dia_da_semana: diaDaSemana(d),
+          compromissos: proximos.filter((o) => o.data === d).map(itemAgenda),
+        });
+      return {
+        proximos_7_dias: {
+          de: inicio,
+          ate: fim,
+          agenda: dias,
+          kanban_prazos: cartoes
+            .filter((c) => c.prazo && c.prazo <= fim)
+            .sort((x, y) => x.prazo.localeCompare(y.prazo))
+            .map((c) => ({ ...resumoCartao(c), atrasado: c.prazo < inicio || undefined })),
+          kanban_em_processamento: cartoes
+            .filter((c) => c.coluna === "em_processamento")
+            .map(resumoCartao),
+          prioridades_abertas_por_cor: contarPorCor(prioridades),
+          prioridades_urgentes: prioridades
+            .filter((p) => p.cor === "vermelho")
+            .map(resumoPrioridade),
+        },
+        ultimos_7_dias: {
+          de: passadoDe,
+          ate: passadoAte,
+          compromissos_cumpridos: semAniversario.filter((o) => o.concluido).length,
+          compromissos_no_total: semAniversario.length,
+          compromissos_nao_marcados: semAniversario.filter((o) => !o.concluido).map(itemAgenda),
+          tarefas_concluidas_no_kanban: (concluidos.data ?? []).map((c) => c.titulo),
+          agua_dias_com_meta_batida: agua.filter((d) => d.meta_ml && d.total_ml >= d.meta_ml)
+            .length,
+          agua_media_ml: Math.round(agua.reduce((s, d) => s + d.total_ml, 0) / agua.length),
+          diario_entradas: (diario.data ?? []).length,
+          humor_medio: humores.length
+            ? Math.round((humores.reduce((s, x) => s + x, 0) / humores.length) * 10) / 10
+            : null,
+          escalas: "humor 1-5 (Péssimo, Ruim, Neutro, Bom, Ótimo)",
+        },
+      };
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- JSON-RPC
@@ -1524,9 +1764,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "2.0.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.0.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
