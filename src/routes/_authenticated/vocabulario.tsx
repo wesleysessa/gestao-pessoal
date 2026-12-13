@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { SectionHeader } from "@/components/ds";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -306,9 +307,7 @@ function JogoCards({
               {item.antonimo && (
                 <div className="text-xs text-muted-foreground">Antônimo: {item.antonimo}</div>
               )}
-              {item.exemplo && (
-                <div className="text-sm italic text-muted-foreground">“{item.exemplo}”</div>
-              )}
+              <FrasesExemplo texto={item.exemplo} className="text-sm" />
               <span className="text-xs text-muted-foreground">Toque pra voltar</span>
             </>
           )}
@@ -585,11 +584,16 @@ function Vocabulario() {
             </div>
             <div className="mb-3 space-y-1.5">
               <Label>Frase de exemplo (opcional)</Label>
-              <Input
+              <Textarea
                 value={exemplo}
                 onChange={(e) => setExemplo(e.target.value)}
                 placeholder="ex.: pure serendipity."
+                rows={Math.min(6, Math.max(1, exemplo.split("\n").length))}
+                className="min-h-0 resize-none"
               />
+              <p className="text-xs text-muted-foreground">
+                Mais de uma frase? Uma por linha (Shift + Enter).
+              </p>
             </div>
 
             <div className="mb-3 space-y-1.5">
@@ -704,11 +708,7 @@ function Vocabulario() {
                         <div className="truncate text-lg font-semibold text-foreground">
                           {i.termo}
                         </div>
-                        {i.exemplo && (
-                          <div className="mt-1.5 text-sm italic text-muted-foreground">
-                            “{i.exemplo}”
-                          </div>
-                        )}
+                        <FrasesExemplo texto={i.exemplo} className="mt-1.5 text-sm" />
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <button
@@ -884,11 +884,7 @@ function Vocabulario() {
                         Antônimo: {i.antonimo}
                       </div>
                     )}
-                    {i.exemplo && (
-                      <div className="mt-1.5 text-xs italic text-muted-foreground">
-                        “{i.exemplo}”
-                      </div>
-                    )}
+                    <FrasesExemplo texto={i.exemplo} className="mt-1.5 text-xs" />
                     <FotosDoCard vocabularioId={i.id} />
                   </CardContent>
                 </Card>
@@ -901,6 +897,30 @@ function Vocabulario() {
       {jogo && (
         <JogoCards itens={jogo.itens} indiceInicial={jogo.indice} onFechar={() => setJogo(null)} />
       )}
+    </div>
+  );
+}
+
+/**
+ * Frases de exemplo — uma por linha no cadastro; cada uma aparece separada,
+ * com um filete à esquerda.
+ */
+function FrasesExemplo({ texto, className }: { texto: string | null; className?: string }) {
+  const frases = (texto ?? "")
+    .split("\n")
+    .map((f) => f.trim())
+    .filter(Boolean);
+  if (!frases.length) return null;
+  return (
+    <div className={cn("space-y-1", className)}>
+      {frases.map((f, idx) => (
+        <div
+          key={idx}
+          className="border-l-2 border-muted-foreground/30 pl-2 italic text-muted-foreground"
+        >
+          “{f}”
+        </div>
+      ))}
     </div>
   );
 }

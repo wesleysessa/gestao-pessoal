@@ -1402,7 +1402,10 @@ const FERRAMENTAS: {
         traducao: { type: "string" },
         idioma: { type: "string", description: "Ex.: Inglês. Padrão: Geral." },
         classe: { type: "string", enum: CLASSES, description: "Classe gramatical." },
-        exemplo: { type: "string", description: "Frase de exemplo." },
+        exemplo: {
+          type: "string",
+          description: "Frase(s) de exemplo — mais de uma, separe por quebra de linha (\\n).",
+        },
         antonimo: { type: "string" },
         dificuldade: {
           type: "string",
