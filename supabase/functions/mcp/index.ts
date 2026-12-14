@@ -1,6 +1,6 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
 // "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
-// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário e Hidratação — e
+// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário, Livros e Hidratação — e
 // panoramas do dia/semana que cruzam todos eles — por
 // conversa (inclusive ditada no celular).
 //
@@ -1600,6 +1600,216 @@ const FERRAMENTAS: {
     },
   },
 
+  // ------------------------------------------------------------ Livros
+  {
+    name: "livros_consultar",
+    title: "Consultar livros",
+    description:
+      "Lista os livros (título, autor, páginas lidas no total, nota média, última leitura). Com 'busca' ou 'livro_id' de um livro só, traz também as leituras registradas dele (anotações, páginas, nota).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Trecho do título ou do autor." },
+        livro_id: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const busca = texto(a.busca, "busca")?.toLowerCase() ?? null;
+      const id = texto(a.livro_id, "livro_id");
+      const [{ data: livros, error: e1 }, { data: entradas, error: e2 }] = await Promise.all([
+        db
+          .from("livros")
+          .select("id, titulo, autor, data")
+          .order("data", { ascending: false })
+          .order("created_at", { ascending: false }),
+        db
+          .from("livros_entradas")
+          .select("id, livro_id, data, anotacoes, nota, paginas")
+          .order("data", { ascending: false })
+          .order("created_at", { ascending: false }),
+      ]);
+      if (e1) throw e1;
+      if (e2) throw e2;
+      const lista = (livros ?? []).filter(
+        (l) => (!id || l.id === id) && tem(busca, l.titulo, l.autor),
+      );
+      const detalhar = lista.length === 1 && (busca || id);
+      return {
+        total: lista.length,
+        livros: lista.map((l) => {
+          const leituras = (entradas ?? []).filter((e) => e.livro_id === l.id);
+          const notas = leituras.map((e) => e.nota).filter((n) => n != null) as number[];
+          return {
+            livro_id: l.id,
+            titulo: l.titulo,
+            autor: l.autor,
+            cadastrado_em: l.data,
+            leituras_registradas: leituras.length,
+            paginas_lidas: leituras.reduce((s, e) => s + (e.paginas ?? 0), 0),
+            nota_media: notas.length
+              ? Math.round((notas.reduce((s, n) => s + n, 0) / notas.length) * 10) / 10
+              : null,
+            ultima_leitura: leituras[0]?.data ?? null,
+            leituras: detalhar
+              ? leituras.slice(0, 30).map(({ id: entradaId, livro_id: _, ...e }) => ({
+                  leitura_id: entradaId,
+                  ...e,
+                }))
+              : undefined,
+          };
+        }),
+      };
+    },
+  },
+  {
+    name: "livros_adicionar",
+    title: "Adicionar livro",
+    description:
+      "Cadastra um livro novo (título e autor). Se já existir um com o mesmo título, não duplica — devolve o existente.",
+    inputSchema: {
+      type: "object",
+      properties: { titulo: { type: "string" }, autor: { type: "string" } },
+      required: ["titulo"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const titulo = texto(a.titulo, "titulo", true)!;
+      const { data: iguais, error: e1 } = await db
+        .from("livros")
+        .select("id, titulo, autor")
+        .ilike("titulo", titulo.replace(/[%_\\]/g, "\\$&"))
+        .limit(1);
+      if (e1) throw e1;
+      if (iguais?.length)
+        return {
+          aviso: "Esse livro já está cadastrado.",
+          existente: { livro_id: iguais[0].id, titulo: iguais[0].titulo, autor: iguais[0].autor },
+        };
+      const { data: criado, error } = await db
+        .from("livros")
+        .insert({ titulo, autor: texto(a.autor, "autor"), data: hoje() })
+        .select("id, titulo, autor")
+        .single();
+      if (error) throw error;
+      return { criado: { livro_id: criado.id, titulo: criado.titulo, autor: criado.autor } };
+    },
+  },
+  {
+    name: "livros_editar",
+    title: "Editar livro",
+    description: "Corrige título ou autor de um livro (use livro_id de livros_consultar).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        livro_id: { type: "string" },
+        titulo: { type: "string" },
+        autor: { type: "string" },
+      },
+      required: ["livro_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const id = texto(a.livro_id, "livro_id", true)!;
+      const c: Record<string, unknown> = {};
+      if ("titulo" in a) c.titulo = texto(a.titulo, "titulo", true);
+      if ("autor" in a) c.autor = texto(a.autor, "autor");
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const { data: depois, error } = await db
+        .from("livros")
+        .update(c)
+        .eq("id", id)
+        .select("id, titulo, autor")
+        .maybeSingle();
+      if (error) throw error;
+      if (!depois) throw new Erro("Livro não encontrado.");
+      return { atualizado: { livro_id: depois.id, titulo: depois.titulo, autor: depois.autor } };
+    },
+  },
+  {
+    name: "livros_registrar_leitura",
+    title: "Registrar leitura",
+    description:
+      "Registra uma sessão de leitura de um livro (padrão: hoje): anotações/resumo do que leu, páginas lidas e nota de 1 a 5. Escreva as anotações fiéis ao que o usuário disse. Se o livro ainda não existir, cadastre antes com livros_adicionar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        livro_id: { type: "string" },
+        anotacoes: { type: "string" },
+        paginas: { type: "integer", minimum: 0, maximum: 5000, description: "Páginas lidas." },
+        nota: { type: "integer", minimum: 1, maximum: 5, description: "Só se o usuário disser." },
+        data: { type: "string", description: "AAAA-MM-DD (não pode ser no futuro)." },
+      },
+      required: ["livro_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const id = texto(a.livro_id, "livro_id", true)!;
+      const dia = a.data ? data(a.data, "data") : hoje();
+      if (dia > hoje()) throw new Erro("Não dá para registrar leitura num dia futuro.");
+      const anotacoes = texto(a.anotacoes, "anotacoes");
+      const paginas = a.paginas == null ? null : inteiro(a.paginas, "paginas", 0, 5000);
+      const nota = escala(a.nota, "nota");
+      if (!anotacoes && paginas == null && nota == null)
+        throw new Erro("Informe ao menos anotações, páginas ou nota.");
+      const { data: livro, error: e1 } = await db
+        .from("livros")
+        .select("id, titulo")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!livro) throw new Erro("Livro não encontrado.");
+      const { data: criada, error } = await db
+        .from("livros_entradas")
+        .insert({ livro_id: id, data: dia, anotacoes, paginas, nota })
+        .select("id, data")
+        .single();
+      if (error) throw error;
+      return { registrada: { leitura_id: criada.id, livro: livro.titulo, data: criada.data } };
+    },
+  },
+  {
+    name: "livros_complementar_leitura",
+    title: "Complementar leitura",
+    description:
+      "Acrescenta texto às anotações de uma leitura já registrada (use leitura_id de livros_consultar) e/ou ajusta páginas e nota. Nunca apaga o que já estava escrito.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        leitura_id: { type: "string" },
+        acrescentar: { type: "string" },
+        paginas: { type: "integer", minimum: 0, maximum: 5000 },
+        nota: { type: "integer", minimum: 1, maximum: 5 },
+      },
+      required: ["leitura_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const id = texto(a.leitura_id, "leitura_id", true)!;
+      const { data: atual, error: e1 } = await db
+        .from("livros_entradas")
+        .select("id, data, anotacoes")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!atual) throw new Erro("Leitura não encontrada.");
+      const c: Record<string, unknown> = {};
+      const extra = texto(a.acrescentar, "acrescentar");
+      if (extra) c.anotacoes = atual.anotacoes ? `${atual.anotacoes.trimEnd()}\n\n${extra}` : extra;
+      if ("paginas" in a) c.paginas = inteiro(a.paginas, "paginas", 0, 5000);
+      if ("nota" in a) c.nota = escala(a.nota, "nota");
+      if (Object.keys(c).length === 0) throw new Erro("Nada para alterar.");
+      const { error } = await db.from("livros_entradas").update(c).eq("id", id);
+      if (error) throw error;
+      return { atualizada: { leitura_id: id, data: atual.data, campos: Object.keys(c) } };
+    },
+  },
+
   // ------------------------------------------------------------ Panoramas (vários módulos)
   {
     name: "panorama_do_dia",
@@ -1767,9 +1977,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.0.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.1.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras) e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
