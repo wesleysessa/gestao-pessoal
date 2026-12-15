@@ -46,6 +46,7 @@ import {
   useDesmarcarCheckinAcademia,
   useMarcarCheckinAcademiaData,
 } from "@/features/academia/hooks";
+import { mencionaAcademia } from "@/features/academia/detectar";
 
 export const Route = createFileRoute("/_authenticated/diario")({
   component: Diario,
@@ -291,6 +292,19 @@ function Diario() {
     }
   }
 
+  /**
+   * Texto falando de academia ("fui à academia", "treinei"...) marca o
+   * bonequinho do dia sozinho — só marca, nunca desmarca.
+   */
+  function marcarAcademiaSeTreinou(data: string, textoEntrada: string) {
+    if (!mencionaAcademia(textoEntrada)) return;
+    if (checkinsAcademia.some((c) => c.data === data)) return;
+    marcarAcademia.mutate(data, {
+      onSuccess: () => toast.success("Academia marcada automaticamente 💪"),
+      onError: (e: Error) => toast.error(e.message),
+    });
+  }
+
   async function enviarFotosPendentes(entradaId: string) {
     if (novasFotos.length === 0 || !profile) return;
     for (const file of novasFotos) {
@@ -318,6 +332,7 @@ function Diario() {
         { id: editando.id, input },
         {
           onSuccess: async () => {
+            marcarAcademiaSeTreinou(input.data, input.texto);
             await enviarFotosPendentes(editando.id);
             cancelarEdicao();
           },
@@ -327,6 +342,7 @@ function Diario() {
     } else {
       criar.mutate(input, {
         onSuccess: async (nova) => {
+          marcarAcademiaSeTreinou(input.data, input.texto);
           await enviarFotosPendentes(nova.id);
           cancelarEdicao();
         },
@@ -506,6 +522,11 @@ function Diario() {
                 placeholder="O que marcou o seu dia?"
                 className="min-h-[120px]"
               />
+              {mencionaAcademia(texto) && !diasComAcademia.has(dataEntrada) && (
+                <p className="text-xs text-muted-foreground">
+                  💪 Academia será marcada neste dia ao salvar.
+                </p>
+              )}
             </div>
 
             <div className="mb-3.5 space-y-1.5">

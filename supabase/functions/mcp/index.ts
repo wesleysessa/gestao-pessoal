@@ -234,6 +234,53 @@ async function sincronizarHT(
   }
 }
 
+// ---------------------------------------------------------------- academia pelo diário
+
+/** Mesma regra de src/features/academia/detectar.ts — manter as duas iguais. */
+const PADROES_ACADEMIA = [
+  /\bacademia\b/,
+  /\btreinei\b/,
+  /\bmalhei\b/,
+  /\bmusculacao\b/,
+  /\bcrossfit\b/,
+  /\bfui (treinar|malhar)\b/,
+  /\bfiz (o |um |meu )?treino\b/,
+  /\btreino (de|do|da) (perna|pernas|costas|peito|braco|bracos|ombro|ombros|biceps|triceps|gluteo|gluteos|abdomen|superiores|inferiores|cardio|funcional|personal)\b/,
+];
+const CANCELA_ACADEMIA =
+  /\b(nao|nem|sem|faltei|pulei|perdi|vou|irei|iremos|vamos|pretendo|quero|queria|preciso|devo|deveria)\b/;
+
+function mencionaAcademia(textoEntrada: string): boolean {
+  const normal = textoEntrada
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+  for (const frase of normal.split(/[.!?;\n]+/)) {
+    if (/\bamanha\b/.test(frase)) continue;
+    for (const padrao of PADROES_ACADEMIA) {
+      const achou = padrao.exec(frase);
+      if (!achou) continue;
+      const antes = frase.slice(0, achou.index).trim().split(/\s+/).slice(-4).join(" ");
+      if (!CANCELA_ACADEMIA.test(antes)) return true;
+    }
+  }
+  return false;
+}
+
+/** Texto do diário falando de treino marca o bonequinho do dia (só marca, nunca desmarca). */
+async function marcarAcademiaSeTreinou(
+  db: SupabaseClient,
+  dia: string,
+  textoEntrada: string,
+): Promise<string | undefined> {
+  if (!mencionaAcademia(textoEntrada)) return undefined;
+  const { error } = await db
+    .from("academia_checkins")
+    .upsert({ data: dia }, { onConflict: "user_id,data", ignoreDuplicates: true });
+  if (error) return `Não consegui marcar a academia: ${error.message}`;
+  return "Check-in de academia marcado neste dia.";
+}
+
 // ---------------------------------------------------------------- fase 2: utilitários
 
 const COLUNAS_KANBAN = ["backlog", "a_fazer", "em_processamento", "concluido"] as const;
@@ -905,7 +952,10 @@ const FERRAMENTAS: {
         .select("id, data, titulo")
         .single();
       if (error) throw error;
-      return { criada: { entrada_id: criada.id, data: criada.data, titulo: criada.titulo } };
+      return {
+        criada: { entrada_id: criada.id, data: criada.data, titulo: criada.titulo },
+        academia: await marcarAcademiaSeTreinou(db, criada.data, String(a.texto)),
+      };
     },
   },
   {
@@ -945,7 +995,10 @@ const FERRAMENTAS: {
       if (Object.keys(campos).length === 0) throw new Erro("Nada para alterar.");
       const { error } = await db.from("diario").update(campos).eq("id", id);
       if (error) throw error;
-      return { atualizada: { entrada_id: id, data: atual.data, campos: Object.keys(campos) } };
+      return {
+        atualizada: { entrada_id: id, data: atual.data, campos: Object.keys(campos) },
+        academia: extra ? await marcarAcademiaSeTreinou(db, atual.data, extra) : undefined,
+      };
     },
   },
 
