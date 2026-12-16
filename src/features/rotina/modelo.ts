@@ -63,7 +63,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "21:00",
     titulo: "Leitura até 21h30",
-    skills: ["livros", "espiritismo"],
+    skills: ["espiritismo"],
     categoria: "Espiritismo · leitura",
     cor: "rosa",
     descricao: "Um dia Espiritismo, no outro um livro. Celular do trabalho longe.",
