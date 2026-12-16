@@ -1,0 +1,83 @@
+import type { NovoItemRotina } from "./types";
+
+/** Modelo inicial — o "Meu dia" do Wesley. Tudo é editável depois. */
+export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
+  {
+    horario: "04:15",
+    titulo: "Acordar e atividade física",
+    categoria: "Corpo",
+    cor: "verde",
+    descricao: "Cuidar do físico e da alimentação.",
+    palavras_chave: ["academia", "malhei", "atividade física", "musculação", "corri", "caminhei"],
+  },
+  {
+    horario: "06:15",
+    titulo: "Café com notícias",
+    categoria: "Notícias",
+    cor: "cinza",
+    descricao: "Peço “notícias” enquanto preparo o café.",
+    palavras_chave: ["notícias", "café com notícias"],
+  },
+  {
+    horario: "07:00",
+    titulo: "Inglês até 7h30",
+    categoria: "Inglês · prioridade",
+    cor: "azul",
+    destaque: true,
+    descricao: "Meia hora de speaking. É a base pra viagem à China.",
+    palavras_chave: ["inglês", "speaking"],
+  },
+  {
+    horario: "07:55",
+    rotulo_horario: "ida ao trabalho",
+    titulo: "Treino no carro ~10 min",
+    categoria: "Comunicação",
+    cor: "laranja",
+    descricao: "Conversa comigo por voz, dirigindo.",
+    palavras_chave: ["treino no carro", "treinei no carro"],
+  },
+  {
+    horario: "12:30",
+    titulo: "Voltando pro almoço",
+    categoria: "Ancord",
+    cor: "roxo",
+    descricao: "Perguntas no estilo da prova, respondendo por voz.",
+    palavras_chave: ["ancord", "questões da prova", "simulado"],
+  },
+  {
+    horario: "18:00",
+    rotulo_horario: "alarme",
+    titulo: "Reflexão do dia · empresa → casa",
+    categoria: "Reflexão",
+    cor: "teal",
+    destaque: true,
+    descricao:
+      "Digo “reflexão do dia”. Fica salvo no Diário.\n1. O que funcionou hoje?\n2. O que pediu tempo ou errei?\n3. O que faço diferente amanhã?",
+    palavras_chave: ["reflexão do dia", "o que funcionou hoje"],
+  },
+  {
+    horario: "21:00",
+    titulo: "Leitura até 21h30",
+    categoria: "Espiritismo · leitura",
+    cor: "rosa",
+    descricao: "Um dia Espiritismo, no outro um livro. Celular do trabalho longe.",
+    palavras_chave: ["leitura", "li", "espiritismo", "livro dos espíritos"],
+  },
+  {
+    horario: "21:30",
+    titulo: "Deitar até 22h",
+    categoria: "Descanso",
+    cor: "indigo",
+    palavras_chave: ["deitei cedo", "dormi cedo", "deitei antes das 22"],
+  },
+  {
+    horario: null,
+    rotulo_horario: "todo domingo",
+    titulo: "Revisão da semana",
+    categoria: "Domingo",
+    cor: "cinza",
+    descricao: "Ler as reflexões e achar os erros que se repetem.",
+    dias_semana: [0],
+    palavras_chave: ["revisão da semana"],
+  },
+];

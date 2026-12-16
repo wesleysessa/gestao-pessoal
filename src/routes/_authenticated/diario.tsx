@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconCamera,
+  IconChecklist,
   IconNotebook,
   IconPhoto,
   IconPlus,
@@ -47,6 +48,12 @@ import {
   useMarcarCheckinAcademiaData,
 } from "@/features/academia/hooks";
 import { mencionaAcademia } from "@/features/academia/detectar";
+import {
+  useItensRotina,
+  useMarcarRotinaPeloDiario,
+  useRegistrosRotina,
+} from "@/features/rotina/hooks";
+import { itensMencionados } from "@/features/rotina/service";
 
 export const Route = createFileRoute("/_authenticated/diario")({
   component: Diario,
@@ -236,6 +243,8 @@ function Diario() {
   const { data: checkinsAcademia = [] } = useCheckinsAcademia();
   const marcarAcademia = useMarcarCheckinAcademiaData();
   const desmarcarAcademia = useDesmarcarCheckinAcademia();
+  const { data: itensRotina = [] } = useItensRotina();
+  const marcarRotinaDiario = useMarcarRotinaPeloDiario();
 
   const [editando, setEditando] = useState<EntradaDiario | null>(null);
   const [dataEntrada, setDataEntrada] = useState(hoje());
@@ -305,6 +314,20 @@ function Diario() {
     });
   }
 
+  /** Texto falando de um item da Rotina do Dia ("fiz o inglês") marca como cumprido. */
+  function marcarRotinaPeloTexto(data: string, textoEntrada: string) {
+    if (itensRotina.length === 0) return;
+    marcarRotinaDiario.mutate(
+      { itens: itensRotina, data, texto: textoEntrada },
+      {
+        onSuccess: (titulos) => {
+          if (titulos.length) toast.success(`Rotina: ${titulos.join(", ")} ✓`);
+        },
+        onError: (e: Error) => toast.error(e.message),
+      },
+    );
+  }
+
   async function enviarFotosPendentes(entradaId: string) {
     if (novasFotos.length === 0 || !profile) return;
     for (const file of novasFotos) {
@@ -333,6 +356,7 @@ function Diario() {
         {
           onSuccess: async () => {
             marcarAcademiaSeTreinou(input.data, input.texto);
+            marcarRotinaPeloTexto(input.data, input.texto);
             await enviarFotosPendentes(editando.id);
             cancelarEdicao();
           },
@@ -343,6 +367,7 @@ function Diario() {
       criar.mutate(input, {
         onSuccess: async (nova) => {
           marcarAcademiaSeTreinou(input.data, input.texto);
+          marcarRotinaPeloTexto(input.data, input.texto);
           await enviarFotosPendentes(nova.id);
           cancelarEdicao();
         },
@@ -356,6 +381,15 @@ function Diario() {
     if (editando?.id === id) cancelarEdicao();
     remover.mutate(id, { onError: (err: Error) => toast.error(err.message) });
   }
+
+  const { data: registrosRotinaDia = [] } = useRegistrosRotina(dataEntrada, dataEntrada);
+  const rotinaQueVaiMarcar = useMemo(
+    () =>
+      itensMencionados(itensRotina, dataEntrada, texto).filter(
+        (i) => !registrosRotinaDia.some((r) => r.item_id === i.id),
+      ),
+    [itensRotina, dataEntrada, texto, registrosRotinaDia],
+  );
 
   const salvando = criar.isPending || atualizar.isPending || enviarFoto.isPending;
 
@@ -426,7 +460,17 @@ function Diario() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-4">
-      <SectionHeader overline="Gestão Pessoal" title="Diário" />
+      <SectionHeader
+        overline="Gestão Pessoal"
+        title="Diário"
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/rotinas">
+              <IconChecklist className="size-4" /> Rotina do dia
+            </Link>
+          </Button>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
         {entradas.length > 0 && (
@@ -525,6 +569,12 @@ function Diario() {
               {mencionaAcademia(texto) && !diasComAcademia.has(dataEntrada) && (
                 <p className="text-xs text-muted-foreground">
                   💪 Academia será marcada neste dia ao salvar.
+                </p>
+              )}
+              {rotinaQueVaiMarcar.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  ✅ Rotina do dia: {rotinaQueVaiMarcar.map((i) => i.titulo).join(", ")} —{" "}
+                  {rotinaQueVaiMarcar.length === 1 ? "será marcado" : "serão marcados"} ao salvar.
                 </p>
               )}
             </div>

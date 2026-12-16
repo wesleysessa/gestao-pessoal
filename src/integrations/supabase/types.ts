@@ -160,6 +160,99 @@ export type Database = {
         };
         Relationships: [];
       };
+      rotina_itens: {
+        Row: {
+          id: string;
+          user_id: string;
+          horario: string | null;
+          rotulo_horario: string | null;
+          titulo: string;
+          categoria: string | null;
+          cor: string;
+          descricao: string | null;
+          dias_semana: number[] | null;
+          palavras_chave: string[];
+          destaque: boolean;
+          ordem: number;
+          ativo: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          horario?: string | null;
+          rotulo_horario?: string | null;
+          titulo: string;
+          categoria?: string | null;
+          cor?: string;
+          descricao?: string | null;
+          dias_semana?: number[] | null;
+          palavras_chave?: string[];
+          destaque?: boolean;
+          ordem?: number;
+          ativo?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          horario?: string | null;
+          rotulo_horario?: string | null;
+          titulo?: string;
+          categoria?: string | null;
+          cor?: string;
+          descricao?: string | null;
+          dias_semana?: number[] | null;
+          palavras_chave?: string[];
+          destaque?: boolean;
+          ordem?: number;
+          ativo?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      rotina_registros: {
+        Row: {
+          id: string;
+          user_id: string;
+          item_id: string;
+          data: string;
+          status: string;
+          o_que_houve: string | null;
+          motivo: string | null;
+          origem: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          item_id: string;
+          data: string;
+          status: string;
+          o_que_houve?: string | null;
+          motivo?: string | null;
+          origem?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          item_id?: string;
+          data?: string;
+          status?: string;
+          o_que_houve?: string | null;
+          motivo?: string | null;
+          origem?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       academia_checkins: {
         Row: {
           id: string;

@@ -24,7 +24,7 @@ export type ModuloMenu = {
  * entrada aqui — é a fonte usada pelo drawer (AppShell) e pela home.
  */
 export const MENU_MODULOS: ModuloMenu[] = [
-  { label: "Rotinas", to: "/rotinas", icon: IconRepeat },
+  { label: "Rotina do Dia", to: "/rotinas", icon: IconRepeat },
   { label: "Agenda", to: "/agenda", icon: IconCalendar },
   { label: "Lista de Prioridades", to: "/prioridades", icon: IconFlag },
   { label: "Kanban", to: "/kanban", icon: IconLayoutKanban },

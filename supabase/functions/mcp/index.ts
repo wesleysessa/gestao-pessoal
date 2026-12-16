@@ -1,6 +1,7 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
 // "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
-// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário, Livros e Hidratação — e
+// Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário, Livros, Hidratação e
+// Rotina do Dia — e
 // panoramas do dia/semana que cruzam todos eles — por
 // conversa (inclusive ditada no celular).
 //
@@ -236,7 +237,7 @@ async function sincronizarHT(
 
 // ---------------------------------------------------------------- academia pelo diário
 
-/** Mesma regra de src/features/academia/detectar.ts — manter as duas iguais. */
+/** Mesma regra de src/lib/mencao.ts e src/features/academia/detectar.ts — manter iguais. */
 const PADROES_ACADEMIA = [
   /\bacademia\b/,
   /\btreinei\b/,
@@ -250,14 +251,19 @@ const PADROES_ACADEMIA = [
 const CANCELA_ACADEMIA =
   /\b(nao|nem|sem|faltei|pulei|perdi|vou|irei|iremos|vamos|pretendo|quero|queria|preciso|devo|deveria)\b/;
 
-function mencionaAcademia(textoEntrada: string): boolean {
-  const normal = textoEntrada
+function normalizarMencao(t: string): string {
+  return t
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "");
-  for (const frase of normal.split(/[.!?;\n]+/)) {
+}
+
+/** Menção afirmativa: ignora frases com "amanhã" e negação/intenção logo antes. */
+function mencionaPadroes(textoEntrada: string, padroes: RegExp[]): boolean {
+  if (!textoEntrada || padroes.length === 0) return false;
+  for (const frase of normalizarMencao(textoEntrada).split(/[.!?;\n]+/)) {
     if (/\bamanha\b/.test(frase)) continue;
-    for (const padrao of PADROES_ACADEMIA) {
+    for (const padrao of padroes) {
       const achou = padrao.exec(frase);
       if (!achou) continue;
       const antes = frase.slice(0, achou.index).trim().split(/\s+/).slice(-4).join(" ");
@@ -265,6 +271,18 @@ function mencionaAcademia(textoEntrada: string): boolean {
     }
   }
   return false;
+}
+
+function mencionaAcademia(textoEntrada: string): boolean {
+  return mencionaPadroes(textoEntrada, PADROES_ACADEMIA);
+}
+
+function mencionaTermos(textoEntrada: string, termos: string[]): boolean {
+  const padroes = termos
+    .map((t) => normalizarMencao(t).trim().replace(/\s+/g, " "))
+    .filter((t) => t.length >= 2)
+    .map((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
+  return mencionaPadroes(textoEntrada, padroes);
 }
 
 /** Texto do diário falando de treino marca o bonequinho do dia (só marca, nunca desmarca). */
@@ -279,6 +297,97 @@ async function marcarAcademiaSeTreinou(
     .upsert({ data: dia }, { onConflict: "user_id,data", ignoreDuplicates: true });
   if (error) return `Não consegui marcar a academia: ${error.message}`;
   return "Check-in de academia marcado neste dia.";
+}
+
+// ---------------------------------------------------------------- rotina do dia
+
+const STATUS_ROTINA = ["feito", "diferente", "nao_feito"] as const;
+const STATUS_ROTINA_LABEL: Record<string, string> = {
+  feito: "cumprido",
+  diferente: "cumprido, mas diferente do planejado",
+  nao_feito: "não cumprido",
+};
+
+type ItemRotinaDia = {
+  id: string;
+  horario: string | null;
+  rotulo_horario: string | null;
+  titulo: string;
+  categoria: string | null;
+  descricao: string | null;
+  palavras_chave: string[];
+  registro?: { status: string; o_que_houve: string | null; motivo: string | null; origem: string };
+};
+
+/** Itens da rotina que valem no dia (ativos, no dia da semana certo), com o registro do dia. */
+async function rotinaDoDia(db: SupabaseClient, dia: string): Promise<ItemRotinaDia[]> {
+  const [a, m, d] = dia.split("-").map(Number);
+  const dow = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+  const [{ data: itens, error: e1 }, { data: regs, error: e2 }] = await Promise.all([
+    db
+      .from("rotina_itens")
+      .select(
+        "id, horario, rotulo_horario, titulo, categoria, descricao, dias_semana, palavras_chave",
+      )
+      .eq("ativo", true)
+      .order("horario", { ascending: true, nullsFirst: false })
+      .order("ordem", { ascending: true }),
+    db
+      .from("rotina_registros")
+      .select("item_id, status, o_que_houve, motivo, origem")
+      .eq("data", dia),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  return (itens ?? [])
+    .filter((i) => !i.dias_semana?.length || i.dias_semana.includes(dow))
+    .map(({ dias_semana: _d, ...i }) => ({
+      ...i,
+      registro: (regs ?? []).find((r) => r.item_id === i.id),
+    }));
+}
+
+function resumoItemRotina(i: ItemRotinaDia) {
+  return {
+    item_id: i.id,
+    horario: i.horario?.slice(0, 5) ?? null,
+    legenda_horario: i.rotulo_horario ?? undefined,
+    titulo: i.titulo,
+    etiqueta: i.categoria ?? undefined,
+    descricao: i.descricao ?? undefined,
+    status: i.registro ? STATUS_ROTINA_LABEL[i.registro.status] : "sem marcação",
+    o_que_houve: i.registro?.o_que_houve ?? undefined,
+    por_que: i.registro?.motivo ?? undefined,
+  };
+}
+
+/** Texto do diário que fala de um item da rotina marca como cumprido (nunca sobrescreve). */
+async function marcarRotinaPeloDiario(
+  db: SupabaseClient,
+  dia: string,
+  textoEntrada: string,
+): Promise<string | undefined> {
+  try {
+    const alvo = (await rotinaDoDia(db, dia)).filter(
+      (i) => !i.registro && mencionaTermos(textoEntrada, i.palavras_chave ?? []),
+    );
+    if (alvo.length === 0) return undefined;
+    const { data: criados, error } = await db
+      .from("rotina_registros")
+      .upsert(
+        alvo.map((i) => ({ item_id: i.id, data: dia, status: "feito", origem: "diario" })),
+        { onConflict: "item_id,data", ignoreDuplicates: true },
+      )
+      .select("item_id");
+    if (error) return `Não consegui marcar a rotina: ${error.message}`;
+    const ids = new Set((criados ?? []).map((c) => c.item_id));
+    const titulos = alvo.filter((i) => ids.has(i.id)).map((i) => i.titulo);
+    return titulos.length
+      ? `Rotina do dia marcada como cumprida: ${titulos.join(", ")}.`
+      : undefined;
+  } catch (e) {
+    return `Não consegui marcar a rotina: ${(e as Error).message}`;
+  }
 }
 
 // ---------------------------------------------------------------- fase 2: utilitários
@@ -955,6 +1064,7 @@ const FERRAMENTAS: {
       return {
         criada: { entrada_id: criada.id, data: criada.data, titulo: criada.titulo },
         academia: await marcarAcademiaSeTreinou(db, criada.data, String(a.texto)),
+        rotina: await marcarRotinaPeloDiario(db, criada.data, String(a.texto)),
       };
     },
   },
@@ -998,6 +1108,7 @@ const FERRAMENTAS: {
       return {
         atualizada: { entrada_id: id, data: atual.data, campos: Object.keys(campos) },
         academia: extra ? await marcarAcademiaSeTreinou(db, atual.data, extra) : undefined,
+        rotina: extra ? await marcarRotinaPeloDiario(db, atual.data, extra) : undefined,
       };
     },
   },
@@ -1863,12 +1974,83 @@ const FERRAMENTAS: {
     },
   },
 
+  // ------------------------------------------------------------ Rotina do Dia
+  {
+    name: "rotina_consultar",
+    title: "Consultar a rotina do dia",
+    description:
+      "Mostra a Rotina do Dia (o roteiro fixo: horário, compromisso, etiqueta, descrição) com o status de cada item na data: cumprido, cumprido mas diferente do planejado (com o que houve e por quê), não cumprido ou sem marcação. Use para 'como está minha rotina hoje', 'o que falta da rotina', 'o que fiz diferente essa semana' (consulte dia a dia).",
+    inputSchema: {
+      type: "object",
+      properties: { data: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const dia = a.data ? data(a.data, "data") : hoje();
+      const itens = await rotinaDoDia(db, dia);
+      const contar = (s: string) => itens.filter((i) => i.registro?.status === s).length;
+      return {
+        data: dia,
+        dia_da_semana: diaDaSemana(dia),
+        resumo: {
+          itens: itens.length,
+          cumpridos: contar("feito"),
+          diferentes_do_planejado: contar("diferente"),
+          nao_cumpridos: contar("nao_feito"),
+          sem_marcacao: itens.filter((i) => !i.registro).length,
+        },
+        itens: itens.map(resumoItemRotina),
+      };
+    },
+  },
+  {
+    name: "rotina_marcar",
+    title: "Marcar item da rotina",
+    description:
+      "Registra como foi um item da Rotina do Dia (use item_id de rotina_consultar): 'feito' (cumpri), 'diferente' (cumpri, mas não como planejei — informe o_que_houve e por_que) ou 'nao_feito' (não cumpri — informe o_que_houve e por_que se o usuário disser). Substitui a marcação anterior do item naquele dia. Pergunte o porquê se o usuário disser que fez diferente ou não fez e não explicar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_id: { type: "string" },
+        status: { type: "string", enum: [...STATUS_ROTINA] },
+        data: { type: "string", description: "AAAA-MM-DD (padrão: hoje; não pode ser futuro)." },
+        o_que_houve: { type: "string", description: "O que foi diferente / o que aconteceu." },
+        por_que: { type: "string", description: "O motivo." },
+      },
+      required: ["item_id", "status"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const dia = a.data ? data(a.data, "data") : hoje();
+      if (dia > hoje()) throw new Erro("Não dá para marcar a rotina de um dia futuro.");
+      const id = texto(a.item_id, "item_id", true)!;
+      const status = umDe(a.status, "status", STATUS_ROTINA);
+      const item = (await rotinaDoDia(db, dia)).find((i) => i.id === id);
+      if (!item) throw new Erro("Item não encontrado na rotina desse dia.");
+      const { error } = await db.from("rotina_registros").upsert(
+        {
+          item_id: id,
+          data: dia,
+          status,
+          o_que_houve: status === "feito" ? null : texto(a.o_que_houve, "o_que_houve"),
+          motivo: status === "feito" ? null : texto(a.por_que, "por_que"),
+          origem: "claude",
+        },
+        { onConflict: "item_id,data" },
+      );
+      if (error) throw error;
+      return { marcado: { item: item.titulo, data: dia, status: STATUS_ROTINA_LABEL[status] } };
+    },
+  },
+
   // ------------------------------------------------------------ Panoramas (vários módulos)
   {
     name: "panorama_do_dia",
     title: "Panorama do dia",
     description:
-      "Tudo o que importa num dia, numa chamada só: compromissos da agenda (e o que ficou pendente nos últimos 7 dias), tarefas do Kanban em andamento ou com prazo vencendo, prioridades urgentes, água bebida x meta e se o diário já foi escrito. Use para 'como está meu dia', 'organiza meu dia', 'o que é mais importante hoje'.",
+      "Tudo o que importa num dia, numa chamada só: compromissos da agenda (e o que ficou pendente nos últimos 7 dias), tarefas do Kanban em andamento ou com prazo vencendo, prioridades urgentes, água bebida x meta, a Rotina do Dia com o que já foi cumprido e se o diário já foi escrito. Use para 'como está meu dia', 'organiza meu dia', 'o que é mais importante hoje'.",
     inputSchema: {
       type: "object",
       properties: { data: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." } },
@@ -1878,13 +2060,16 @@ const FERRAMENTAS: {
     run: async (a, { db }) => {
       const h = hoje();
       const dia = a.data ? data(a.data, "data") : h;
-      const [agenda, atrasados, { cartoes, prioridades }, agua, diario] = await Promise.all([
-        compromissosEntre(db, dia, dia),
-        compromissosEntre(db, addDias(dia, -7), addDias(dia, -1)),
-        abertosKanbanEPrioridades(db),
-        aguaPorDia(db, dia, dia),
-        db.from("diario").select("id", { count: "exact", head: true }).eq("data", dia),
-      ]);
+      const [agenda, atrasados, { cartoes, prioridades }, agua, diario, rotina] = await Promise.all(
+        [
+          compromissosEntre(db, dia, dia),
+          compromissosEntre(db, addDias(dia, -7), addDias(dia, -1)),
+          abertosKanbanEPrioridades(db),
+          aguaPorDia(db, dia, dia),
+          db.from("diario").select("id", { count: "exact", head: true }).eq("data", dia),
+          rotinaDoDia(db, dia),
+        ],
+      );
       if (diario.error) throw diario.error;
       const limitePrazo = addDias(dia, 3);
       const comPrazo = cartoes
@@ -1921,6 +2106,7 @@ const FERRAMENTAS: {
           falta_ml: ag.meta_ml ? Math.max(0, ag.meta_ml - ag.total_ml) : undefined,
         },
         diario_escrito: (diario.count ?? 0) > 0,
+        rotina_do_dia: rotina.map(resumoItemRotina),
       };
     },
   },
@@ -2030,9 +2216,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.1.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.2.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras) e Hidratação. Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação e Rotina do Dia (roteiro fixo de horários). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o que houve e o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
