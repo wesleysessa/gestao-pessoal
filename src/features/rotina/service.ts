@@ -31,7 +31,12 @@ export async function arquivarItemRotina(id: string) {
 export async function carregarModeloRotina() {
   const { error } = await supabase
     .from("rotina_itens")
-    .insert(MODELO_ROTINA.map((item, ordem) => ({ ...item, ordem })));
+    // defaultToNull: false — no insert em lote, campo que falta num item usa o
+    // default da coluna (senão vira null e quebra destaque/dias_semana).
+    .insert(
+      MODELO_ROTINA.map((item, ordem) => ({ ...item, ordem })),
+      { defaultToNull: false },
+    );
   if (error) throw error;
 }
 
