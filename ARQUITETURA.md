@@ -245,19 +245,15 @@ confirmar com o dono.
   `origem_gestao_pessoal_evento_id` lá.
 - Se a sincronização falhar, o evento é salvo aqui e o app só avisa.
 
-> ### ⚠️ Pendência: funções da Home & Tech desatualizadas neste repositório
+> **Versões no repositório = versões no ar** (baixadas do Supabase em
+> 16/12/2026). Ao publicar, respeite a verificação de login de cada uma:
 >
-> A documentação do app da empresa registra versões mais novas, publicadas direto
-> no Supabase em agosto e setembro de 2026. Aqui:
+> - `sync-compromisso-ht`: publicação normal (chamada pelo app, com login);
+> - `receber-conclusao-ht` e `criar-evento-ht`: com `--no-verify-jwt` — são
+>   chamadas pelo banco da Home & Tech e validam o segredo `GP_SYNC_HOOK_SECRET`.
 >
-> - `criar-evento-ht` **não existe**;
-> - `sync-compromisso-ht` está na primeira versão: não envia horário nem o
->   título em `tipo_nome`;
-> - `receber-conclusao-ht` também está na primeira versão: só trata conclusão.
->
-> **Não publique essas funções a partir deste repositório** antes de baixar do
-> Supabase as versões que estão no ar e salvá-las aqui. Publicar a versão antiga
-> pode quebrar a sincronização da Agenda.
+> Ponto de atenção: `criar-evento-ht` não confere se o evento já existe; se o
+> Home & Tech mandar o mesmo aviso duas vezes, o evento é criado em dobro.
 
 ---
 
@@ -290,11 +286,10 @@ As do `.env.example` são públicas por natureza e podem ficar no código.
 
 ## 8. Pendências técnicas conhecidas
 
-1. Trazer para cá as funções da Home & Tech que estão no ar (seção 6).
-2. `npm start` não funciona: `serve.mjs` procura um servidor que o app não gera.
+1. `npm start` não funciona: `serve.mjs` procura um servidor que o app não gera.
    Para testar, usar `npm run dev` ou `npm run preview`.
-3. `npm run lint` aponta 4 erros antigos, de tipo `any`, em
+2. `npm run lint` aponta 4 erros antigos, de tipo `any`, em
    `supabase/functions/mcp/index.ts`. Não impedem a publicação.
-4. As telas de erro e de página não encontrada ainda estão em inglês.
-5. O app sabe exibir notificações, mas nada as envia.
-6. Não há testes automáticos.
+3. As telas de erro e de página não encontrada ainda estão em inglês.
+4. O app sabe exibir notificações, mas nada as envia.
+5. Não há testes automáticos.

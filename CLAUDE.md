@@ -76,9 +76,9 @@ Não há testes automáticos. `npm start` está quebrado; use `dev` ou `preview`
 
 - `mcp`: publicar com `--no-verify-jwt` (ela mesma valida o acesso). Não criar
   ferramentas que apaguem dados.
-- ⚠️ `sync-compromisso-ht` e `receber-conclusao-ht` estão **desatualizadas** aqui,
-  e `criar-evento-ht` nem existe. **Não publique nenhuma delas** antes de baixar
-  as versões que estão no ar. Ver `ARQUITETURA.md`, seção 6.
+- `receber-conclusao-ht` e `criar-evento-ht`: publicar com `--no-verify-jwt`
+  (chamadas pelo banco da Home & Tech; validam `GP_SYNC_HOOK_SECRET`).
+  `sync-compromisso-ht`: publicação normal. Ver `ARQUITETURA.md`, seção 6.
 
 ## Módulo novo: lista de conferência
 
