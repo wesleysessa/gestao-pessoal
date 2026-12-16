@@ -13,6 +13,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "06:15",
     titulo: "Café com notícias",
+    skills: ["noticias"],
     categoria: "Notícias",
     cor: "cinza",
     descricao: "Peço “notícias” enquanto preparo o café.",
@@ -21,6 +22,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "07:00",
     titulo: "Inglês até 7h30",
+    skills: ["ingles"],
     categoria: "Inglês · prioridade",
     cor: "azul",
     destaque: true,
@@ -31,6 +33,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
     horario: "07:55",
     rotulo_horario: "ida ao trabalho",
     titulo: "Treino no carro ~10 min",
+    skills: ["comunicacao"],
     categoria: "Comunicação",
     cor: "laranja",
     descricao: "Conversa comigo por voz, dirigindo.",
@@ -39,6 +42,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "12:30",
     titulo: "Voltando pro almoço",
+    skills: ["ancord"],
     categoria: "Ancord",
     cor: "roxo",
     descricao: "Perguntas no estilo da prova, respondendo por voz.",
@@ -48,6 +52,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
     horario: "18:00",
     rotulo_horario: "alarme",
     titulo: "Reflexão do dia · empresa → casa",
+    skills: ["reflexao"],
     categoria: "Reflexão",
     cor: "teal",
     destaque: true,
@@ -58,6 +63,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "21:00",
     titulo: "Leitura até 21h30",
+    skills: ["livros", "espiritismo"],
     categoria: "Espiritismo · leitura",
     cor: "rosa",
     descricao: "Um dia Espiritismo, no outro um livro. Celular do trabalho longe.",

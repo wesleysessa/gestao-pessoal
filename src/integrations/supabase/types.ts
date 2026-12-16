@@ -234,6 +234,7 @@ export type Database = {
       };
       rotina_itens: {
         Row: {
+          skills: string[];
           sono_limite: string | null;
           prato_id: string | null;
           id: string;
@@ -253,6 +254,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          skills?: string[];
           sono_limite?: string | null;
           prato_id?: string | null;
           id?: string;
@@ -272,6 +274,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          skills?: string[];
           sono_limite?: string | null;
           prato_id?: string | null;
           id?: string;

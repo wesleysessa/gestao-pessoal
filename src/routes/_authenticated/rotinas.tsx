@@ -34,6 +34,7 @@ import {
 import {
   CORES_ROTINA,
   DIAS_SEMANA_CURTO,
+  SKILLS_ROTINA,
   STATUS_LABEL,
   corDe,
   diaDaSemana,
@@ -277,6 +278,14 @@ function RotinaDoDia() {
                       : r.origem === "pulseira"
                         ? "pela pulseira"
                         : "pelo Claude"}
+                  </p>
+                )}
+                {editando && item.skills?.length > 0 && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    ✨ Skill:{" "}
+                    {item.skills
+                      .map((v) => SKILLS_ROTINA.find((s) => s.valor === v)?.label ?? v)
+                      .join(", ")}
                   </p>
                 )}
                 {editando && item.sono_limite && (
@@ -566,6 +575,7 @@ function DialogItem({
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
   const [pratoId, setPratoId] = useState<string | null>(item?.prato_id ?? null);
   const [pelaPulseira, setPelaPulseira] = useState(!!item?.sono_limite);
+  const [skills, setSkills] = useState<string[]>(item?.skills ?? []);
   const [sonoLimite, setSonoLimite] = useState(item?.sono_limite?.slice(0, 5) ?? "22:30");
 
   function salvar() {
@@ -588,6 +598,7 @@ function DialogItem({
           destaque,
           prato_id: pratoId,
           sono_limite: pelaPulseira && sonoLimite ? sonoLimite : null,
+          skills,
           ...(item ? {} : { ordem: proximaOrdem }),
         },
       },
@@ -699,6 +710,35 @@ function DialogItem({
             </p>
           </div>
           <SeletorPrato valor={pratoId} onChange={setPratoId} />
+          <div className="space-y-1">
+            <Label>Marcado quando usar a skill</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {SKILLS_ROTINA.map((s) => (
+                <button
+                  key={s.valor}
+                  type="button"
+                  onClick={() =>
+                    setSkills((atual) =>
+                      atual.includes(s.valor)
+                        ? atual.filter((x) => x !== s.valor)
+                        : [...atual, s.valor],
+                    )
+                  }
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs",
+                    skills.includes(s.valor)
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border",
+                  )}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Ao chamar a skill no Claude, o item de hoje vira “Cumpri” — só se estiver vazio.
+            </p>
+          </div>
           <div className="space-y-1 rounded-lg border border-border p-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="it-pulseira">Marcar pelo sono da pulseira</Label>

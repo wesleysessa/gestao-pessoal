@@ -302,6 +302,15 @@ async function marcarAcademiaSeTreinou(
 // ---------------------------------------------------------------- rotina do dia
 
 const STATUS_ROTINA = ["feito", "diferente", "nao_feito"] as const;
+const SKILLS_ROTINA = [
+  "noticias",
+  "ingles",
+  "comunicacao",
+  "ancord",
+  "livros",
+  "espiritismo",
+  "reflexao",
+] as const;
 const STATUS_ROTINA_LABEL: Record<string, string> = {
   feito: "cumprido",
   diferente: "cumprido, mas diferente do planejado",
@@ -316,6 +325,7 @@ type ItemRotinaDia = {
   categoria: string | null;
   descricao: string | null;
   palavras_chave: string[];
+  skills: string[];
   registro?: { status: string; o_que_houve: string | null; motivo: string | null; origem: string };
 };
 
@@ -327,7 +337,7 @@ async function rotinaDoDia(db: SupabaseClient, dia: string): Promise<ItemRotinaD
     db
       .from("rotina_itens")
       .select(
-        "id, horario, rotulo_horario, titulo, categoria, descricao, dias_semana, palavras_chave",
+        "id, horario, rotulo_horario, titulo, categoria, descricao, dias_semana, palavras_chave, skills",
       )
       .eq("ativo", true)
       .order("horario", { ascending: true, nullsFirst: false })
@@ -354,6 +364,7 @@ function resumoItemRotina(i: ItemRotinaDia) {
     legenda_horario: i.rotulo_horario ?? undefined,
     titulo: i.titulo,
     etiqueta: i.categoria ?? undefined,
+    marcado_pelas_skills: i.skills?.length ? i.skills : undefined,
     descricao: i.descricao ?? undefined,
     status: i.registro ? STATUS_ROTINA_LABEL[i.registro.status] : "sem marcação",
     o_que_houve: i.registro?.o_que_houve ?? undefined,
@@ -1256,7 +1267,11 @@ const FERRAMENTAS: {
       return {
         criada: { entrada_id: criada.id, data: criada.data, titulo: criada.titulo },
         academia: await marcarAcademiaSeTreinou(db, criada.data, String(a.texto)),
-        rotina: await marcarRotinaPeloDiario(db, criada.data, String(a.texto)),
+        rotina: await marcarRotinaPeloDiario(
+          db,
+          criada.data,
+          [criada.titulo, String(a.texto)].filter(Boolean).join("\n"),
+        ),
       };
     },
   },
@@ -1283,7 +1298,7 @@ const FERRAMENTAS: {
       const id = texto(a.entrada_id, "entrada_id", true)!;
       const { data: atual, error: e1 } = await db
         .from("diario")
-        .select("id, data, texto")
+        .select("id, data, texto, titulo")
         .eq("id", id)
         .maybeSingle();
       if (e1) throw e1;
@@ -1300,7 +1315,13 @@ const FERRAMENTAS: {
       return {
         atualizada: { entrada_id: id, data: atual.data, campos: Object.keys(campos) },
         academia: extra ? await marcarAcademiaSeTreinou(db, atual.data, extra) : undefined,
-        rotina: extra ? await marcarRotinaPeloDiario(db, atual.data, extra) : undefined,
+        rotina: extra
+          ? await marcarRotinaPeloDiario(
+              db,
+              atual.data,
+              [atual.titulo, extra].filter(Boolean).join("\n"),
+            )
+          : undefined,
       };
     },
   },
@@ -2244,6 +2265,45 @@ const FERRAMENTAS: {
     },
   },
 
+  {
+    name: "rotina_marcar_pela_skill",
+    title: "Marcar a rotina pela skill",
+    description:
+      "Chame no COMEÇO de cada uma destas skills: Notícias (noticias), Inglês (ingles), Comunicação (comunicacao), Ancord (ancord), Livros (livros), Espiritismo (espiritismo) e Reflexão do dia (reflexao). Marca como 'Cumpri' (hoje) os itens da Rotina do Dia ligados àquela skill — só os que estão vazios: nunca troca o que o usuário já marcou. Se 'marcados' vier com algo, confirme numa linha curta (ex.: '✓ Inglês marcado no Meu dia'); se vier vazio, não diga nada. Se a ferramenta falhar, avise numa linha e siga com a skill normalmente.",
+    inputSchema: {
+      type: "object",
+      properties: { skill: { type: "string", enum: [...SKILLS_ROTINA] } },
+      required: ["skill"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const skill = umDe(a.skill, "skill", SKILLS_ROTINA);
+      const dia = hoje();
+      const alvo = (await rotinaDoDia(db, dia)).filter((i) => i.skills?.includes(skill));
+      if (alvo.length === 0) return { marcados: [], ja_estavam: [], sem_item_hoje: true };
+      const vazios = alvo.filter((i) => !i.registro);
+      let marcados: string[] = [];
+      if (vazios.length) {
+        const { data: criados, error } = await db
+          .from("rotina_registros")
+          .upsert(
+            vazios.map((i) => ({ item_id: i.id, data: dia, status: "feito", origem: "claude" })),
+            { onConflict: "item_id,data", ignoreDuplicates: true },
+          )
+          .select("item_id");
+        if (error) throw error;
+        const ids = new Set((criados ?? []).map((c) => c.item_id));
+        marcados = vazios.filter((i) => ids.has(i.id)).map((i) => i.titulo);
+      }
+      return {
+        marcados,
+        ja_estavam: alvo.filter((i) => !marcados.includes(i.titulo)).map((i) => i.titulo),
+        sem_item_hoje: false,
+      };
+    },
+  },
+
   // ------------------------------------------------------------ Pratos da Vida
   {
     name: "pratos_balanco",
@@ -2513,9 +2573,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.3.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.4.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo. 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":

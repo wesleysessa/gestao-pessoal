@@ -50,6 +50,11 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - "Excluir" um item **arquiva**: o histórico dos dias passados continua.
 - Cada item pode ter palavras-chave. Se o Diário disser que aquilo foi feito, o
   item é marcado sozinho, sem sobrescrever marcação já existente.
+- **Pelas skills do Claude:** cada item tem `skills` (Notícias, Inglês,
+  Comunicação, Ancord, Livros, Espiritismo, Reflexão). Ao chamar a skill, o
+  Claude usa `rotina_marcar_pela_skill` e o item de hoje vira **Cumpri** (origem
+  `claude`), só se estiver vazio. O Diário procura as palavras da rotina no
+  título e no texto.
 - **Pela pulseira:** um único item pode ficar ligado ao sono do Google Health
   (`rotina_itens.sono_limite`; vem ligado no "Deitar até 22h", limite 22h30).
   Logo depois de "Sincronizar agora", cada noite sem marcação vira **Cumpri**
@@ -258,8 +263,9 @@ confirmar com o dono.
 
 - Permite consultar e registrar por conversa. O login é autorizado uma vez no
   app, e o Claude segue as mesmas regras de acesso do usuário.
-- 33 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
-  Vocabulário, Livros, Hidratação, Rotina do Dia, Pratos da Vida
+- 34 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
+  Vocabulário, Livros, Hidratação, Rotina do Dia (inclui
+  `rotina_marcar_pela_skill`, chamada no começo das skills), Pratos da Vida
   (`pratos_balanco`, `alimentacao_registrar`), data atual e panoramas do dia e
   da semana (este traz o balanço dos pratos). Agenda, Kanban e Prioridades
   aceitam `prato` (pelo nome). Melhorias ainda não está no conector.

@@ -357,7 +357,10 @@ function Diario() {
         {
           onSuccess: async () => {
             marcarAcademiaSeTreinou(input.data, input.texto);
-            marcarRotinaPeloTexto(input.data, input.texto);
+            marcarRotinaPeloTexto(
+              input.data,
+              [input.titulo, input.texto].filter(Boolean).join("\n"),
+            );
             await enviarFotosPendentes(editando.id);
             cancelarEdicao();
           },
@@ -368,7 +371,7 @@ function Diario() {
       criar.mutate(input, {
         onSuccess: async (nova) => {
           marcarAcademiaSeTreinou(input.data, input.texto);
-          marcarRotinaPeloTexto(input.data, input.texto);
+          marcarRotinaPeloTexto(input.data, [input.titulo, input.texto].filter(Boolean).join("\n"));
           await enviarFotosPendentes(nova.id);
           cancelarEdicao();
         },
@@ -386,10 +389,10 @@ function Diario() {
   const { data: registrosRotinaDia = [] } = useRegistrosRotina(dataEntrada, dataEntrada);
   const rotinaQueVaiMarcar = useMemo(
     () =>
-      itensMencionados(itensRotina, dataEntrada, texto).filter(
+      itensMencionados(itensRotina, dataEntrada, `${titulo}\n${texto}`).filter(
         (i) => !registrosRotinaDia.some((r) => r.item_id === i.id),
       ),
-    [itensRotina, dataEntrada, texto, registrosRotinaDia],
+    [itensRotina, dataEntrada, titulo, texto, registrosRotinaDia],
   );
 
   const salvando = criar.isPending || atualizar.isPending || enviarFoto.isPending;

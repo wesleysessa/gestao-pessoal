@@ -30,6 +30,17 @@ export function corDe(cor: string) {
   return CORES_ROTINA[cor as CorRotina] ?? CORES_ROTINA.cinza;
 }
 
+/** Skills do Claude que marcam um item como "Cumpri" ao serem chamadas. */
+export const SKILLS_ROTINA = [
+  { valor: "noticias", label: "Notícias" },
+  { valor: "ingles", label: "Inglês" },
+  { valor: "comunicacao", label: "Comunicação" },
+  { valor: "ancord", label: "Ancord" },
+  { valor: "livros", label: "Livros" },
+  { valor: "espiritismo", label: "Espiritismo" },
+  { valor: "reflexao", label: "Reflexão" },
+] as const;
+
 export const DIAS_SEMANA_CURTO = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 /** 0 = domingo … 6 = sábado, no calendário local. */
