@@ -266,9 +266,22 @@ function RotinaDoDia() {
                     )}
                   </div>
                 )}
+                {r?.status === "feito" && r.o_que_houve && (
+                  <p className="mt-1 text-xs">{r.o_que_houve}</p>
+                )}
                 {r && r.origem !== "manual" && (
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    marcado {r.origem === "diario" ? "pelo Diário" : "pelo Claude"}
+                    marcado{" "}
+                    {r.origem === "diario"
+                      ? "pelo Diário"
+                      : r.origem === "pulseira"
+                        ? "pela pulseira"
+                        : "pelo Claude"}
+                  </p>
+                )}
+                {editando && item.sono_limite && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    🌙 Marcado pela pulseira (até {fmtHorario(item.sono_limite)})
                   </p>
                 )}
               </button>
@@ -552,6 +565,8 @@ function DialogItem({
   const [palavras, setPalavras] = useState((item?.palavras_chave ?? []).join(", "));
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
   const [pratoId, setPratoId] = useState<string | null>(item?.prato_id ?? null);
+  const [pelaPulseira, setPelaPulseira] = useState(!!item?.sono_limite);
+  const [sonoLimite, setSonoLimite] = useState(item?.sono_limite?.slice(0, 5) ?? "22:30");
 
   function salvar() {
     if (!titulo.trim()) return;
@@ -572,6 +587,7 @@ function DialogItem({
             .filter(Boolean),
           destaque,
           prato_id: pratoId,
+          sono_limite: pelaPulseira && sonoLimite ? sonoLimite : null,
           ...(item ? {} : { ordem: proximaOrdem }),
         },
       },
@@ -683,6 +699,28 @@ function DialogItem({
             </p>
           </div>
           <SeletorPrato valor={pratoId} onChange={setPratoId} />
+          <div className="space-y-1 rounded-lg border border-border p-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="it-pulseira">Marcar pelo sono da pulseira</Label>
+              <Switch id="it-pulseira" checked={pelaPulseira} onCheckedChange={setPelaPulseira} />
+            </div>
+            {pelaPulseira && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">até</span>
+                <Input
+                  type="time"
+                  className="w-28"
+                  value={sonoLimite}
+                  onChange={(e) => setSonoLimite(e.target.value)}
+                />
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Ao sincronizar o Google Health, dias sem marcação viram “Cumpri” se pegou no sono até
+              esse horário, ou “Não cumpri” se foi depois. Só um item pode ficar ligado: ligar aqui
+              desliga o outro.
+            </p>
+          </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="it-destaque">Destacar o card</Label>
             <Switch id="it-destaque" checked={destaque} onCheckedChange={setDestaque} />

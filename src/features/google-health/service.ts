@@ -62,6 +62,16 @@ export async function trocarCodigoPorTokenGoogleHealth(code: string) {
   return data;
 }
 
+/** "22h14 → 4h40" no fuso do celular (null se o dia não tem horário). */
+export function faixaSono(inicio: string | null, fim: string | null): string | null {
+  if (!inicio || !fim) return null;
+  const f = (iso: string) => {
+    const d = new Date(iso);
+    return `${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  return `${f(inicio)} → ${f(fim)}`;
+}
+
 export async function sincronizarGoogleHealth() {
   const { data, error } = await supabase.functions.invoke("google-health-sync");
   if (error) throw error;

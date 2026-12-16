@@ -50,6 +50,14 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - "Excluir" um item **arquiva**: o histórico dos dias passados continua.
 - Cada item pode ter palavras-chave. Se o Diário disser que aquilo foi feito, o
   item é marcado sozinho, sem sobrescrever marcação já existente.
+- **Pela pulseira:** um único item pode ficar ligado ao sono do Google Health
+  (`rotina_itens.sono_limite`; vem ligado no "Deitar até 22h", limite 22h30).
+  Logo depois de "Sincronizar agora", cada noite sem marcação vira **Cumpri**
+  (pegou no sono até o limite) ou **Não cumpri** (depois; entre 0h e 12h conta
+  como depois), com o horário anotado e origem `pulseira`. A noite é do dia em
+  que deitou. Não marca antes da criação do item nem em dia em que ele não vale,
+  e nunca sobrescreve. Feito no navegador, pelo fuso do celular
+  (`marcarRotinaPelaPulseira`).
 
 ### Pratos da Vida (`/pratos`)
 
@@ -264,6 +272,11 @@ confirmar com o dono.
 
 - Traz passos, batimento em repouso e sono dos últimos 5 dias.
 - Atualiza pelo botão "Sincronizar agora". Não há atualização programada.
+- Sono: além dos minutos, guarda `sono_inicio` (menor início) e `sono_fim` (maior
+  fim) dos trechos do dia; o cartão mostra "🌙 22h14 → 4h40". O dia gravado é o
+  dia em que acordou, calculado em UTC; a Rotina não usa esse dia, e sim
+  `sono_inicio` no fuso do celular.
+- `google-health-sync` é publicada do jeito normal (exige login).
 - Funções: `google-health-oauth-callback` e `google-health-sync`.
 
 ### Home & Tech (app da empresa, só Matriz)

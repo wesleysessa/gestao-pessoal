@@ -358,6 +358,12 @@ function resumoItemRotina(i: ItemRotinaDia) {
     status: i.registro ? STATUS_ROTINA_LABEL[i.registro.status] : "sem marcação",
     o_que_houve: i.registro?.o_que_houve ?? undefined,
     por_que: i.registro?.motivo ?? undefined,
+    marcado_por:
+      i.registro?.origem === "pulseira"
+        ? "marcado pela pulseira"
+        : i.registro?.origem === "diario"
+          ? "marcado pelo diário"
+          : undefined,
   };
 }
 

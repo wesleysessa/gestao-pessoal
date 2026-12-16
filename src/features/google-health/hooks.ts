@@ -5,6 +5,7 @@ import {
   sincronizarGoogleHealth,
   trocarCodigoPorTokenGoogleHealth,
 } from "./service";
+import { marcarRotinaPelaPulseira } from "@/features/rotina/service";
 
 const STATUS_KEY = ["google-health-status"];
 const DADOS_KEY = ["google-health-dados"];
@@ -31,13 +32,28 @@ export function useTrocarCodigoPorTokenGoogleHealth() {
   });
 }
 
+/**
+ * Sincroniza e, em seguida, marca na Rotina do Dia o item ligado à pulseira.
+ * Se a marcação falhar, a sincronização continua valendo (só avisa).
+ */
 export function useSincronizarGoogleHealth() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: sincronizarGoogleHealth,
+    mutationFn: async () => {
+      const resultado = await sincronizarGoogleHealth();
+      let pulseira: Awaited<ReturnType<typeof marcarRotinaPelaPulseira>> = null;
+      let erroPulseira: string | null = null;
+      try {
+        pulseira = await marcarRotinaPelaPulseira();
+      } catch (e) {
+        erroPulseira = e instanceof Error ? e.message : String(e);
+      }
+      return { ...resultado, pulseira, erroPulseira };
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: STATUS_KEY });
       qc.invalidateQueries({ queryKey: DADOS_KEY });
+      qc.invalidateQueries({ queryKey: ["rotina-registros"] });
     },
   });
 }

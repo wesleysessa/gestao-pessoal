@@ -66,6 +66,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "21:30",
     titulo: "Deitar até 22h",
+    sono_limite: "22:30",
     categoria: "Descanso",
     cor: "indigo",
     palavras_chave: ["deitei cedo", "dormi cedo", "deitei antes das 22"],

@@ -192,7 +192,11 @@ Deno.serve(async (req) => {
     }
 
     // --- Sono ---
-    const sonoPorDia = new Map<string, { minutos: number; fases: unknown }>();
+    // Por dia: minutos somados, o menor início e o maior fim dos trechos.
+    const sonoPorDia = new Map<
+      string,
+      { minutos: number; fases: unknown; inicio: Date; fim: Date }
+    >();
     try {
       // Esse campo só aceita ">=" e "<" como comparadores (confirmado
       // testando direto na API — "<=" retorna erro de validação).
@@ -212,6 +216,8 @@ Deno.serve(async (req) => {
         sonoPorDia.set(iso, {
           minutos: (atual?.minutos ?? 0) + minutos,
           fases: sono.stages ?? atual?.fases ?? null,
+          inicio: atual && atual.inicio < inicioSono ? atual.inicio : inicioSono,
+          fim: atual && atual.fim > fimSono ? atual.fim : fimSono,
         });
       }
     } catch (e) {
@@ -228,7 +234,7 @@ Deno.serve(async (req) => {
     // gravado antes só porque essa rodada não trouxe nada pra aquele dia.
     const { data: existentes } = await admin
       .from("google_health_dados")
-      .select("data, passos, frequencia_repouso, sono_minutos, sono_fases")
+      .select("data, passos, frequencia_repouso, sono_minutos, sono_fases, sono_inicio, sono_fim")
       .eq("user_id", userId)
       .gte("data", dataISO(inicio))
       .lte("data", dataISO(hoje));
@@ -248,6 +254,10 @@ Deno.serve(async (req) => {
             : (existente?.frequencia_repouso ?? null),
           sono_minutos: sonoPorDia.has(dia) ? sono!.minutos : (existente?.sono_minutos ?? null),
           sono_fases: sonoPorDia.has(dia) ? sono!.fases : (existente?.sono_fases ?? null),
+          sono_inicio: sonoPorDia.has(dia)
+            ? sono!.inicio.toISOString()
+            : (existente?.sono_inicio ?? null),
+          sono_fim: sonoPorDia.has(dia) ? sono!.fim.toISOString() : (existente?.sono_fim ?? null),
           sincronizado_em: new Date().toISOString(),
         },
         { onConflict: "user_id,data" },

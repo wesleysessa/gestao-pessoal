@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import { addDias, fmtData, hoje } from "@/lib/data";
+import { faixaSono } from "@/features/google-health/service";
 import { useDadosGoogleHealth } from "@/features/google-health/hooks";
 
 export type MetricaSaude = "passos" | "frequencia_repouso" | "sono_minutos";
@@ -70,7 +71,11 @@ export function GoogleHealthHistorico({
     const inicio = addDias(hoje(), -(periodo - 1));
     const pontos = dados
       .filter((d) => d.data >= inicio && d[metrica] != null)
-      .map((d) => ({ data: d.data, valor: d[metrica] as number }))
+      .map((d) => ({
+        data: d.data,
+        valor: d[metrica] as number,
+        horario: metrica === "sono_minutos" ? faixaSono(d.sono_inicio, d.sono_fim) : null,
+      }))
       .sort((a, b) => a.data.localeCompare(b.data));
     // Passos de hoje ainda estão crescendo — não entram na média/mín/máx.
     const base = metrica === "passos" ? pontos.filter((p) => p.data !== hoje()) : pontos;
@@ -111,7 +116,11 @@ export function GoogleHealthHistorico({
     <ChartTooltip
       content={
         <ChartTooltipContent
-          labelFormatter={(_, p) => fmtData(p?.[0]?.payload?.data ?? "")}
+          labelFormatter={(_, p) => {
+            const ponto = p?.[0]?.payload;
+            const dia = fmtData(ponto?.data ?? "");
+            return ponto?.horario ? `${dia} · 🌙 ${ponto.horario}` : dia;
+          }}
           formatter={(v) => info.fmt(Number(v))}
         />
       }

@@ -1,8 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
+import { addDias, dataLocalDe, hoje } from "@/lib/data";
 import { mencionaTermos } from "@/lib/mencao";
 import { MODELO_ROTINA } from "./modelo";
 import type { ItemRotina, NovoItemRotina, StatusRotina } from "./types";
-import { itensDoDia } from "./types";
+import { diaDaSemana, itensDoDia } from "./types";
 
 export async function listItensRotina() {
   const { data, error } = await supabase
@@ -16,6 +17,16 @@ export async function listItensRotina() {
 }
 
 export async function salvarItemRotina(id: string | null, input: NovoItemRotina) {
+  // Só um item pode ficar ligado à pulseira: liga este, desliga os outros.
+  if (input.sono_limite) {
+    let q = supabase
+      .from("rotina_itens")
+      .update({ sono_limite: null })
+      .not("sono_limite", "is", null);
+    if (id) q = q.neq("id", id);
+    const { error: e0 } = await q;
+    if (e0) throw e0;
+  }
   const { error } = id
     ? await supabase.from("rotina_itens").update(input).eq("id", id)
     : await supabase.from("rotina_itens").insert(input);
@@ -105,4 +116,67 @@ export async function marcarRotinaPeloDiario(itens: ItemRotina[], data: string, 
   if (error) throw error;
   const ids = new Set((criados ?? []).map((c) => c.item_id));
   return alvo.filter((i) => ids.has(i.id)).map((i) => i.titulo);
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Marca o item ligado à pulseira (ex.: "Deitar até 22h") com o horário em que
+ * pegou no sono, só nos dias sem marcação (nunca sobrescreve). A noite é do
+ * dia em que deitou: começou entre 0h e 12h → dia anterior, e conta como
+ * depois do limite. Usa o fuso do celular.
+ */
+export async function marcarRotinaPelaPulseira(): Promise<{
+  titulo: string;
+  marcados: number;
+} | null> {
+  const { data: item, error: e1 } = await supabase
+    .from("rotina_itens")
+    .select("id, titulo, dias_semana, sono_limite, created_at")
+    .eq("ativo", true)
+    .not("sono_limite", "is", null)
+    .maybeSingle();
+  if (e1) throw e1;
+  if (!item?.sono_limite) return null;
+  const { data: noites, error: e2 } = await supabase
+    .from("google_health_dados")
+    .select("sono_inicio")
+    .not("sono_inicio", "is", null)
+    .gte("data", addDias(hoje(), -7));
+  if (e2) throw e2;
+
+  const criadoEm = dataLocalDe(item.created_at);
+  const limite = item.sono_limite.slice(0, 5);
+  const porNoite = new Map<string, { status: string; texto: string }>();
+  for (const n of noites ?? []) {
+    const inicio = new Date(n.sono_inicio!);
+    const h = inicio.getHours();
+    const noite = h < 12 ? addDias(dataLocalDe(inicio), -1) : dataLocalDe(inicio);
+    if (noite < criadoEm) continue;
+    if (item.dias_semana?.length && !item.dias_semana.includes(diaDaSemana(noite))) continue;
+    const hhmm = `${pad(h)}:${pad(inicio.getMinutes())}`;
+    const cumpriu = h >= 12 && hhmm <= limite;
+    porNoite.set(noite, {
+      status: cumpriu ? "feito" : "nao_feito",
+      texto: `Pulseira: dormiu às ${h}h${pad(inicio.getMinutes())}`,
+    });
+  }
+  if (porNoite.size === 0) return { titulo: item.titulo, marcados: 0 };
+
+  const { data: criados, error: e3 } = await supabase
+    .from("rotina_registros")
+    .upsert(
+      [...porNoite].map(([data, { status, texto }]) => ({
+        item_id: item.id,
+        data,
+        status,
+        o_que_houve: status === "feito" ? texto : null,
+        motivo: status === "feito" ? null : texto,
+        origem: "pulseira",
+      })),
+      { onConflict: "item_id,data", ignoreDuplicates: true },
+    )
+    .select("id");
+  if (e3) throw e3;
+  return { titulo: item.titulo, marcados: criados?.length ?? 0 };
 }

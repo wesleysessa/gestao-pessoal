@@ -19,7 +19,7 @@ import {
   useSincronizarGoogleHealth,
   useStatusGoogleHealth,
 } from "@/features/google-health/hooks";
-import { montarUrlAutorizacaoGoogleHealth } from "@/features/google-health/service";
+import { faixaSono, montarUrlAutorizacaoGoogleHealth } from "@/features/google-health/service";
 import { GoogleHealthHistorico, type MetricaSaude } from "@/components/google-health-historico";
 
 function fmtMinutos(min: number): string {
@@ -53,10 +53,12 @@ function TileMetrica({
   tom,
   onClick,
   comparacao,
+  detalhe,
 }: {
   icon: AppIcon;
   valor: string;
   rotulo: string;
+  detalhe?: string | null;
   tom: keyof typeof TOM_TILE;
   onClick: () => void;
   comparacao: Comparacao | null;
@@ -77,6 +79,11 @@ function TileMetrica({
       <div>
         <div className="text-lg font-bold leading-tight text-foreground">{valor}</div>
         <div className="text-[11px] leading-tight text-muted-foreground">{rotulo}</div>
+        {detalhe && (
+          <div className="mt-1 text-[11px] font-semibold leading-tight text-foreground">
+            {detalhe}
+          </div>
+        )}
       </div>
       {comparacao && (
         <div className="border-t border-black/5 pt-1.5 text-[11px] leading-tight dark:border-white/10">
@@ -195,7 +202,18 @@ export function GoogleHealthCard() {
                 variant="outline"
                 size="sm"
                 onClick={() =>
-                  sincronizar.mutate(undefined, { onError: (e: Error) => toast.error(e.message) })
+                  sincronizar.mutate(undefined, {
+                    onSuccess: ({ pulseira, erroPulseira }) => {
+                      if (erroPulseira) toast.error(`Rotina pela pulseira: ${erroPulseira}`);
+                      else if (pulseira?.marcados)
+                        toast.success(
+                          `${pulseira.titulo}: ${pulseira.marcados} ${
+                            pulseira.marcados === 1 ? "dia marcado" : "dias marcados"
+                          } pela pulseira`,
+                        );
+                    },
+                    onError: (e: Error) => toast.error(e.message),
+                  })
                 }
                 disabled={sincronizar.isPending}
               >
@@ -309,6 +327,10 @@ export function GoogleHealthCard() {
                   icon={IconMoon}
                   valor={fmtMinutos(hojeDados.sono_minutos)}
                   rotulo="de sono"
+                  detalhe={(() => {
+                    const faixa = faixaSono(hojeDados.sono_inicio, hojeDados.sono_fim);
+                    return faixa ? `🌙 ${faixa}` : null;
+                  })()}
                   tom="violet"
                   onClick={() => setHistorico("sono_minutos")}
                   comparacao={comparar(

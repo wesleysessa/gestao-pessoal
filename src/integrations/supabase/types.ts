@@ -105,6 +105,8 @@ export type Database = {
       };
       google_health_dados: {
         Row: {
+          sono_inicio: string | null;
+          sono_fim: string | null;
           id: string;
           user_id: string;
           data: string;
@@ -116,6 +118,8 @@ export type Database = {
           sincronizado_em: string;
         };
         Insert: {
+          sono_inicio?: string | null;
+          sono_fim?: string | null;
           id?: string;
           user_id?: string;
           data: string;
@@ -127,6 +131,8 @@ export type Database = {
           sincronizado_em?: string;
         };
         Update: {
+          sono_inicio?: string | null;
+          sono_fim?: string | null;
           id?: string;
           user_id?: string;
           data?: string;
@@ -228,6 +234,7 @@ export type Database = {
       };
       rotina_itens: {
         Row: {
+          sono_limite: string | null;
           prato_id: string | null;
           id: string;
           user_id: string;
@@ -246,6 +253,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          sono_limite?: string | null;
           prato_id?: string | null;
           id?: string;
           user_id?: string;
@@ -264,6 +272,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          sono_limite?: string | null;
           prato_id?: string | null;
           id?: string;
           user_id?: string;
