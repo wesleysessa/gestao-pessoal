@@ -2008,14 +2008,13 @@ const FERRAMENTAS: {
     name: "rotina_marcar",
     title: "Marcar item da rotina",
     description:
-      "Registra como foi um item da Rotina do Dia (use item_id de rotina_consultar): 'feito' (cumpri), 'diferente' (cumpri, mas não como planejei — informe o_que_houve e por_que) ou 'nao_feito' (não cumpri — informe o_que_houve e por_que se o usuário disser). Substitui a marcação anterior do item naquele dia. Pergunte o porquê se o usuário disser que fez diferente ou não fez e não explicar.",
+      "Registra como foi um item da Rotina do Dia (use item_id de rotina_consultar): 'feito' (cumpri), 'diferente' (cumpri, mas não como planejei) ou 'nao_feito' (não cumpri) — nesses dois, registre em por_que o motivo, nas palavras do usuário. Substitui a marcação anterior do item naquele dia. Pergunte o porquê se o usuário disser que fez diferente ou não fez e não explicar.",
     inputSchema: {
       type: "object",
       properties: {
         item_id: { type: "string" },
         status: { type: "string", enum: [...STATUS_ROTINA] },
         data: { type: "string", description: "AAAA-MM-DD (padrão: hoje; não pode ser futuro)." },
-        o_que_houve: { type: "string", description: "O que foi diferente / o que aconteceu." },
         por_que: { type: "string", description: "O motivo." },
       },
       required: ["item_id", "status"],
@@ -2034,7 +2033,7 @@ const FERRAMENTAS: {
           item_id: id,
           data: dia,
           status,
-          o_que_houve: status === "feito" ? null : texto(a.o_que_houve, "o_que_houve"),
+          o_que_houve: null,
           motivo: status === "feito" ? null : texto(a.por_que, "por_que"),
           origem: "claude",
         },
@@ -2218,7 +2217,7 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.2.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação e Rotina do Dia (roteiro fixo de horários). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o que houve e o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação e Rotina do Dia (roteiro fixo de horários). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":

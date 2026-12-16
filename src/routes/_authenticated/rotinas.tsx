@@ -438,7 +438,6 @@ function DialogStatus({
   const [status, setStatus] = useState<StatusRotina | null>(
     (registro?.status as StatusRotina) ?? null,
   );
-  const [oQueHouve, setOQueHouve] = useState(registro?.o_que_houve ?? "");
   const [motivo, setMotivo] = useState(registro?.motivo ?? "");
 
   function salvar() {
@@ -448,7 +447,7 @@ function DialogStatus({
         itemId: item.id,
         data,
         status,
-        oQueHouve: oQueHouve.trim() || null,
+        oQueHouve: registro?.o_que_houve ?? null,
         motivo: motivo.trim() || null,
       },
       { onSuccess: onFechar, onError: (e: Error) => toast.error(e.message) },
@@ -492,33 +491,19 @@ function DialogStatus({
           })}
         </div>
         {status && status !== "feito" && (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="rot-houve">
-                {status === "diferente" ? "O que foi diferente?" : "O que aconteceu?"}
-              </Label>
-              <Textarea
-                id="rot-houve"
-                rows={2}
-                value={oQueHouve}
-                onChange={(e) => setOQueHouve(e.target.value)}
-                placeholder={
-                  status === "diferente"
-                    ? "Ex.: fiz só 15 min de inglês, às 8h"
-                    : "Ex.: acordei às 6h"
-                }
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="rot-motivo">Por quê?</Label>
-              <Textarea
-                id="rot-motivo"
-                rows={2}
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                placeholder="Ex.: dormi tarde ontem"
-              />
-            </div>
+          <div className="space-y-1">
+            <Label htmlFor="rot-motivo">Por quê?</Label>
+            <Textarea
+              id="rot-motivo"
+              rows={3}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder={
+                status === "diferente"
+                  ? "Ex.: fiz só 15 min, acordei tarde"
+                  : "Ex.: dormi tarde ontem e perdi a hora"
+              }
+            />
           </div>
         )}
         <div className="flex gap-2">
