@@ -86,7 +86,7 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   Sem nada planejado: cinza ("sem plano"), exceto vidro, que fica 🔴.
   Vidro parando vai para o topo, com aviso.
 - **Alimentação:** dois toques por dia (álcool: não/moderado/abusei; doce:
-  não/em uma refeição/em ambas), no topo do Diário e no cartão Saúde. Dia limpo
+  não/em uma refeição/em ambas), no formulário do Diário e no cartão Saúde. Dia limpo
   = álcool não ou moderado e doce não ou em uma refeição.
 - Prioridades aceitam prato, mas não entram no cálculo.
 - Cálculo em `src/features/pratos/calculo.ts`.
@@ -132,7 +132,8 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Absorveu o antigo módulo Saúde em 18/08/2026.
 - Falar de treino no texto marca a academia do dia. Só marca, nunca desmarca.
 - Também marca itens da Rotina do Dia (ver acima).
-- Cartão de Alimentação no topo (ver Pratos da Vida).
+- Alimentação (álcool e doce) dentro do formulário da entrada, entre Energia e
+  Nota; vale para a data da entrada e salva ao tocar (ver Pratos da Vida).
 
 ### Livros (`/livros`)
 

@@ -54,7 +54,7 @@ import {
   useRegistrosRotina,
 } from "@/features/rotina/hooks";
 import { itensMencionados } from "@/features/rotina/service";
-import { CartaoAlimentacao } from "@/features/pratos/components/cartao-alimentacao";
+import { AlimentacaoDoDia } from "@/features/pratos/components/cartao-alimentacao";
 
 export const Route = createFileRoute("/_authenticated/diario")({
   component: Diario,
@@ -500,8 +500,6 @@ function Diario() {
         </span>
       </div>
 
-      <CartaoAlimentacao className="mb-4" />
-
       {entradas.length > 0 && (
         <div className="relative mb-4">
           <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -592,6 +590,9 @@ function Diario() {
             <div className="mb-3.5 space-y-1.5">
               <Label>Energia (1 = esgotado · 5 = a mil, opcional)</Label>
               <Escala valor={energia} onEscolher={setEnergia} />
+            </div>
+            <div className="mb-3.5">
+              <AlimentacaoDoDia data={dataEntrada} />
             </div>
             <div className="mb-3 space-y-1.5">
               <Label>Nota de produtividade (opcional)</Label>
