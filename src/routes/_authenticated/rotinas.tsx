@@ -90,6 +90,14 @@ function RotinaDoDia() {
     [itens, dataSel, editando],
   );
 
+  // Pendentes em cima; os já marcados (cumprido, diferente ou não feito) descem
+  // pro fim da lista, apagadinhos. A ordem por horário se mantém em cada grupo.
+  const listaOrdenada = useMemo(() => {
+    if (editando) return doDia;
+    const marcado = (id: string) => registros.some((r) => r.item_id === id && r.data === dataSel);
+    return [...doDia.filter((i) => !marcado(i.id)), ...doDia.filter((i) => marcado(i.id))];
+  }, [doDia, registros, dataSel, editando]);
+
   const pct = useMemo(
     () => percentualRotina(itens, registros, dataSel),
     [itens, registros, dataSel],
@@ -219,7 +227,7 @@ function RotinaDoDia() {
       )}
 
       <div className="space-y-2">
-        {doDia.map((item) => {
+        {listaOrdenada.map((item) => {
           const r = editando ? undefined : registroDe(item.id, dataSel);
           const cor = corDe(item.cor);
           const est = r ? STATUS_ESTILO[r.status as StatusRotina] : null;
@@ -228,8 +236,9 @@ function RotinaDoDia() {
             <div
               key={item.id}
               className={cn(
-                "flex gap-3 rounded-xl border border-border bg-card p-3",
+                "flex gap-3 rounded-xl border border-border bg-card p-3 transition-opacity",
                 item.destaque && cor.fundo,
+                r && "opacity-60",
               )}
             >
               <div className="w-16 shrink-0 pt-0.5">

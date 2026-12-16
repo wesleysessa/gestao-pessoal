@@ -47,6 +47,9 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   **Não cumpri**. Os dois últimos perguntam o porquê.
 - Toque rápido no círculo: vazio vira "cumpri"; "cumpri" volta a vazio. Hoje,
   grava a hora atual; em dia passado, pergunta "Que horas?" (dá para pular).
+- Ordem no Meu dia: itens sem marcação em cima; os já marcados (qualquer
+  status) descem para o fim, apagadinhos. Em cada grupo vale a ordem por
+  horário. No modo "Editar rotina" a ordem é a normal.
 - **Percentual** (`src/features/rotina/percentual.ts`, conta única usada no Meu
   dia, no Diário e no conector): cumpridos = Cumpri + Cumpri, mas diferente.
   "Do dia" = cumpridos ÷ todos os itens do dia. "Até agora" (só hoje) =
