@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { SeletorPrato } from "@/features/pratos/components/seletor-prato";
 import { addDias, domingoDaSemana, fmtData, hoje } from "@/lib/data";
 import {
   useArquivarItemRotina,
@@ -550,6 +551,7 @@ function DialogItem({
   const [dias, setDias] = useState<number[]>(item?.dias_semana ?? []);
   const [palavras, setPalavras] = useState((item?.palavras_chave ?? []).join(", "));
   const [destaque, setDestaque] = useState(item?.destaque ?? false);
+  const [pratoId, setPratoId] = useState<string | null>(item?.prato_id ?? null);
 
   function salvar() {
     if (!titulo.trim()) return;
@@ -569,6 +571,7 @@ function DialogItem({
             .map((p) => p.trim())
             .filter(Boolean),
           destaque,
+          prato_id: pratoId,
           ...(item ? {} : { ordem: proximaOrdem }),
         },
       },
@@ -679,6 +682,7 @@ function DialogItem({
               como cumprido. Frases com “não”, “amanhã”, “vou”… não contam.
             </p>
           </div>
+          <SeletorPrato valor={pratoId} onChange={setPratoId} />
           <div className="flex items-center justify-between">
             <Label htmlFor="it-destaque">Destacar o card</Label>
             <Switch id="it-destaque" checked={destaque} onCheckedChange={setDestaque} />

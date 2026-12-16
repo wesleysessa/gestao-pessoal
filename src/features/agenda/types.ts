@@ -20,7 +20,7 @@ export type NovoEvento = Pick<
   | "destaque"
   | "radar"
   | "escopo"
->;
+> & { prato_id?: string | null };
 
 /** "profissional" replica como compromisso na Agenda Comercial do Home & Tech. */
 export type EscopoEvento = "pessoal" | "profissional";

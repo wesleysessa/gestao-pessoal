@@ -4,7 +4,7 @@ export type CartaoKanban = Database["public"]["Tables"]["kanban_cartoes"]["Row"]
 
 export type NovoCartaoKanban = Pick<
   Database["public"]["Tables"]["kanban_cartoes"]["Insert"],
-  "titulo" | "descricao" | "coluna" | "prioridade" | "prazo" | "escopo"
+  "titulo" | "descricao" | "coluna" | "prioridade" | "prazo" | "escopo" | "prato_id"
 >;
 
 export type ColunaKanban = "backlog" | "a_fazer" | "em_processamento" | "concluido";

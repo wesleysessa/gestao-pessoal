@@ -4,7 +4,7 @@ export type Prioridade = Database["public"]["Tables"]["prioridades"]["Row"];
 
 export type NovaPrioridade = Pick<
   Database["public"]["Tables"]["prioridades"]["Insert"],
-  "titulo" | "descricao" | "cor" | "concluida" | "ordem" | "escopo"
+  "titulo" | "descricao" | "cor" | "concluida" | "ordem" | "escopo" | "prato_id"
 >;
 
 export type EscopoPrioridade = "pessoal" | "profissional";

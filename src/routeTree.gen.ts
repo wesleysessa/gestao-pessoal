@@ -21,6 +21,7 @@ import { Route as AuthenticatedKanbanRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedLinhaDoTempoRouteImport } from './routes/_authenticated/linha-do-tempo'
 import { Route as AuthenticatedLivrosRouteImport } from './routes/_authenticated/livros'
 import { Route as AuthenticatedMelhoriasRouteImport } from './routes/_authenticated/melhorias'
+import { Route as AuthenticatedPratosRouteImport } from './routes/_authenticated/pratos'
 import { Route as AuthenticatedPrioridadesRouteImport } from './routes/_authenticated/prioridades'
 import { Route as AuthenticatedRotinasRouteImport } from './routes/_authenticated/rotinas'
 import { Route as AuthenticatedVocabularioRouteImport } from './routes/_authenticated/vocabulario'
@@ -87,6 +88,11 @@ const AuthenticatedMelhoriasRoute = AuthenticatedMelhoriasRouteImport.update({
   path: '/melhorias',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPratosRoute = AuthenticatedPratosRouteImport.update({
+  id: '/pratos',
+  path: '/pratos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPrioridadesRoute =
   AuthenticatedPrioridadesRouteImport.update({
     id: '/prioridades',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/livros': typeof AuthenticatedLivrosRoute
   '/melhorias': typeof AuthenticatedMelhoriasRoute
+  '/pratos': typeof AuthenticatedPratosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/rotinas': typeof AuthenticatedRotinasRoute
   '/vocabulario': typeof AuthenticatedVocabularioRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/livros': typeof AuthenticatedLivrosRoute
   '/melhorias': typeof AuthenticatedMelhoriasRoute
+  '/pratos': typeof AuthenticatedPratosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/rotinas': typeof AuthenticatedRotinasRoute
   '/vocabulario': typeof AuthenticatedVocabularioRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_authenticated/linha-do-tempo': typeof AuthenticatedLinhaDoTempoRoute
   '/_authenticated/livros': typeof AuthenticatedLivrosRoute
   '/_authenticated/melhorias': typeof AuthenticatedMelhoriasRoute
+  '/_authenticated/pratos': typeof AuthenticatedPratosRoute
   '/_authenticated/prioridades': typeof AuthenticatedPrioridadesRoute
   '/_authenticated/rotinas': typeof AuthenticatedRotinasRoute
   '/_authenticated/vocabulario': typeof AuthenticatedVocabularioRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/linha-do-tempo'
     | '/livros'
     | '/melhorias'
+    | '/pratos'
     | '/prioridades'
     | '/rotinas'
     | '/vocabulario'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/linha-do-tempo'
     | '/livros'
     | '/melhorias'
+    | '/pratos'
     | '/prioridades'
     | '/rotinas'
     | '/vocabulario'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/_authenticated/linha-do-tempo'
     | '/_authenticated/livros'
     | '/_authenticated/melhorias'
+    | '/_authenticated/pratos'
     | '/_authenticated/prioridades'
     | '/_authenticated/rotinas'
     | '/_authenticated/vocabulario'
@@ -310,6 +322,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMelhoriasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pratos': {
+      id: '/_authenticated/pratos'
+      path: '/pratos'
+      fullPath: '/pratos'
+      preLoaderRoute: typeof AuthenticatedPratosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/prioridades': {
       id: '/_authenticated/prioridades'
       path: '/prioridades'
@@ -351,6 +370,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLinhaDoTempoRoute: typeof AuthenticatedLinhaDoTempoRoute
   AuthenticatedLivrosRoute: typeof AuthenticatedLivrosRoute
   AuthenticatedMelhoriasRoute: typeof AuthenticatedMelhoriasRoute
+  AuthenticatedPratosRoute: typeof AuthenticatedPratosRoute
   AuthenticatedPrioridadesRoute: typeof AuthenticatedPrioridadesRoute
   AuthenticatedRotinasRoute: typeof AuthenticatedRotinasRoute
   AuthenticatedVocabularioRoute: typeof AuthenticatedVocabularioRoute
@@ -367,6 +387,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLinhaDoTempoRoute: AuthenticatedLinhaDoTempoRoute,
   AuthenticatedLivrosRoute: AuthenticatedLivrosRoute,
   AuthenticatedMelhoriasRoute: AuthenticatedMelhoriasRoute,
+  AuthenticatedPratosRoute: AuthenticatedPratosRoute,
   AuthenticatedPrioridadesRoute: AuthenticatedPrioridadesRoute,
   AuthenticatedRotinasRoute: AuthenticatedRotinasRoute,
   AuthenticatedVocabularioRoute: AuthenticatedVocabularioRoute,

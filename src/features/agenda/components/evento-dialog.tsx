@@ -40,6 +40,7 @@ import {
 import { useCreatePrioridade } from "@/features/prioridades/hooks";
 
 import { hhmm, sincronizarComHT } from "@/features/agenda/util";
+import { SeletorPrato } from "@/features/pratos/components/seletor-prato";
 
 // Diálogo de criar/editar evento da Agenda — compartilhado entre a tela da
 // Agenda e o Kanban (agenda vinculada a um cartão).
@@ -63,6 +64,7 @@ export type FormValues = {
   destaque: boolean;
   radar: boolean;
   profissional: boolean;
+  pratoId: string | null;
 };
 
 function valoresVazios(dataPadrao: string): FormValues {
@@ -83,6 +85,7 @@ function valoresVazios(dataPadrao: string): FormValues {
     destaque: false,
     radar: false,
     profissional: false,
+    pratoId: null,
   };
 }
 
@@ -104,6 +107,7 @@ function valoresDoEvento(e: Evento): FormValues {
     destaque: e.destaque,
     radar: e.radar,
     profissional: e.escopo === "profissional",
+    pratoId: e.prato_id,
   };
 }
 
@@ -324,6 +328,7 @@ export function EventoDialog({
       destaque: v.destaque,
       radar: v.radar,
       escopo: v.profissional ? "profissional" : "pessoal",
+      prato_id: v.pratoId,
     };
     const onErr = (e: Error) => toast.error(e.message);
     if (evento) {
@@ -599,6 +604,12 @@ export function EventoDialog({
             >
               💼 Profissional (replica na Agenda Comercial do Home & Tech)
             </button>
+
+            <SeletorPrato
+              valor={v.pratoId}
+              onChange={(id) => set("pratoId", id)}
+              dica="Sem prato: Profissional conta em Trabalho; 💸 ou “Contas a Pagar” conta em Finanças."
+            />
 
             <div className="space-y-1.5">
               <Label>Lembrete</Label>

@@ -51,6 +51,33 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Cada item pode ter palavras-chave. Se o Diário disser que aquilo foi feito, o
   item é marcado sozinho, sem sobrescrever marcação já existente.
 
+### Pratos da Vida (`/pratos`)
+
+- Mostra quais áreas da vida estão girando e quais estão parando, na janela de
+  7 dias escolhida (padrão: últimos 7 dias; navega semana a semana).
+- Pratos iniciais, criados pelo app no primeiro acesso: Saúde, Espiritualidade e
+  Família (**vidro**, não pode cair); Conhecimento, Trabalho, Finanças e Amizades
+  (**plástico**). Tudo editável. No primeiro acesso também etiqueta os itens do
+  modelo da Rotina e cria os itens de Família: "Jantar sem celular" na Rotina e
+  dois eventos semanais na Agenda (sábado e domingo).
+- Campo opcional **Prato** em itens da Rotina, eventos da Agenda, cartões do
+  Kanban e Prioridades. Sem prato: Agenda/Kanban Profissional contam em
+  **Trabalho**; evento com 💸 ou "Contas a Pagar" no título/local conta em
+  **Finanças**. As regras usam o **nome** do prato (renomear desliga a regra).
+- Cálculo por prato: planejado = itens da Rotina que valiam no dia + ocorrências
+  da Agenda (sem aniversários), só até hoje; feito = "Cumpri" ou "Cumpri, mas
+  diferente" + eventos concluídos + cartões do Kanban concluídos na janela (estes
+  só somam no feito). Saúde soma, por dia: água (meta batida), academia
+  (check-in) e alimentação (dia limpo).
+- 🟢 girando ≥ 70% · 🟡 balançando 40–69% · 🔴 parando < 40% ou nada feito.
+  Sem nada planejado: cinza ("sem plano"), exceto vidro, que fica 🔴.
+  Vidro parando vai para o topo, com aviso.
+- **Alimentação:** dois toques por dia (álcool: não/moderado/abusei; doce:
+  não/em uma refeição/em ambas), no topo do Diário e no cartão Saúde. Dia limpo
+  = álcool não ou moderado e doce não ou em uma refeição.
+- Prioridades aceitam prato, mas não entram no cálculo.
+- Cálculo em `src/features/pratos/calculo.ts`.
+
 ### Agenda (`/agenda`)
 
 - Calendário e Quadro da Semana, com busca em qualquer data.
@@ -92,6 +119,7 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Absorveu o antigo módulo Saúde em 18/08/2026.
 - Falar de treino no texto marca a academia do dia. Só marca, nunca desmarca.
 - Também marca itens da Rotina do Dia (ver acima).
+- Cartão de Alimentação no topo (ver Pratos da Vida).
 
 ### Livros (`/livros`)
 
@@ -137,7 +165,7 @@ Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
   volta a zero.
 - Só dias já encerrados são gravados. O dia de hoje aparece como prévia.
 - O dia é fechado pelo fuso do celular, para não quebrar em viagem.
-- Rotina, Agenda, Kanban e academia **não** contam.
+- Rotina, Agenda, Kanban, academia e Pratos da Vida **não** contam.
 
 **A regra existe em dois lugares, que precisam mudar juntos:**
 
@@ -189,21 +217,22 @@ horas. **Não há fila para gravar offline.**
 
 Toda tabela tem proteção por usuário (RLS): cada um só enxerga o que é seu.
 
-| Módulo         | Tabelas                                                               |
-| -------------- | --------------------------------------------------------------------- |
-| Rotina do Dia  | `rotina_itens`, `rotina_registros`                                    |
-| Agenda         | `agenda_eventos`, `agenda_conclusoes`, `agenda_fotos`, `agenda_ordem` |
-| Prioridades    | `prioridades`                                                         |
-| Kanban         | `kanban_cartoes`                                                      |
-| Vocabulário    | `vocabulario`, `vocabulario_fotos`                                    |
-| Diário         | `diario`, `diario_fotos`, `academia_checkins`                         |
-| Livros         | `livros`, `livros_entradas`                                           |
-| Linha do Tempo | `linha_periodos`, `linha_eventos`                                     |
-| Hidratação     | `agua_registros`, `agua_metas`                                        |
-| Melhorias      | `melhorias`, `melhorias_fotos`                                        |
-| Início         | `frases`, `modulos_home`                                              |
-| Chama Acesa    | `streak_estado`                                                       |
-| Google Health  | `google_health_tokens`, `google_health_status`, `google_health_dados` |
+| Módulo         | Tabelas                                                                             |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Rotina do Dia  | `rotina_itens`, `rotina_registros`                                                  |
+| Pratos da Vida | `pratos`, `alimentacao_dias` (+ `prato_id` em Rotina, Agenda, Kanban e Prioridades) |
+| Agenda         | `agenda_eventos`, `agenda_conclusoes`, `agenda_fotos`, `agenda_ordem`               |
+| Prioridades    | `prioridades`                                                                       |
+| Kanban         | `kanban_cartoes`                                                                    |
+| Vocabulário    | `vocabulario`, `vocabulario_fotos`                                                  |
+| Diário         | `diario`, `diario_fotos`, `academia_checkins`                                       |
+| Livros         | `livros`, `livros_entradas`                                                         |
+| Linha do Tempo | `linha_periodos`, `linha_eventos`                                                   |
+| Hidratação     | `agua_registros`, `agua_metas`                                                      |
+| Melhorias      | `melhorias`, `melhorias_fotos`                                                      |
+| Início         | `frases`, `modulos_home`                                                            |
+| Chama Acesa    | `streak_estado`                                                                     |
+| Google Health  | `google_health_tokens`, `google_health_status`, `google_health_dados`               |
 
 **Sobras históricas, sem uso nas telas:** a antiga tabela de saúde (arquivada em
 `20260818020000`) e as colunas `nota` e `comentario` de `livros`. Não apagar sem

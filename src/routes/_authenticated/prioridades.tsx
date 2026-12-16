@@ -37,6 +37,7 @@ import {
   type Prioridade,
 } from "@/features/prioridades/types";
 import { useCreateEvento } from "@/features/agenda/hooks";
+import { SeletorPrato } from "@/features/pratos/components/seletor-prato";
 import type { NovoEvento } from "@/features/agenda/types";
 
 export const Route = createFileRoute("/_authenticated/prioridades")({
@@ -243,6 +244,7 @@ function Prioridades() {
   const [descricao, setDescricao] = useState("");
   const [cor, setCor] = useState<CorPrioridade>("amarelo");
   const [escopo, setEscopo] = useState<EscopoPrioridade>("profissional");
+  const [pratoId, setPratoId] = useState<string | null>(null);
   const [virandoCompromisso, setVirandoCompromisso] = useState<Prioridade | null>(null);
   // Formulário começa fechado — só um botão "+".
   const [formAberto, setFormAberto] = useState(false);
@@ -254,6 +256,7 @@ function Prioridades() {
     setDescricao(p.descricao ?? "");
     setCor(p.cor as CorPrioridade);
     setEscopo((p.escopo as EscopoPrioridade) ?? "profissional");
+    setPratoId(p.prato_id);
     setFormAberto(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -264,6 +267,7 @@ function Prioridades() {
     setDescricao("");
     setCor("amarelo");
     setEscopo("profissional");
+    setPratoId(null);
     setFormAberto(false);
   }
 
@@ -277,6 +281,7 @@ function Prioridades() {
       descricao: descricao.trim() || null,
       cor,
       escopo,
+      prato_id: pratoId,
       concluida: editando?.concluida ?? false,
       // item novo entra no fim do grupo da cor escolhida
       ordem: editando ? editando.ordem : itens.filter((i) => i.cor === cor).length,
@@ -443,6 +448,7 @@ function Prioridades() {
                 ))}
               </div>
             </div>
+            <SeletorPrato valor={pratoId} onChange={setPratoId} className="mb-3" />
             <div className="flex gap-2">
               <Button onClick={salvar} disabled={salvando}>
                 {salvando ? "Salvando…" : editando ? "Salvar alterações" : "Adicionar"}

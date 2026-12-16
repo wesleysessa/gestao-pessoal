@@ -9,6 +9,7 @@ export type Database = {
     Tables: {
       prioridades: {
         Row: {
+          prato_id: string | null;
           id: string;
           user_id: string;
           titulo: string;
@@ -21,6 +22,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo: string;
@@ -33,6 +35,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo?: string;
@@ -160,8 +163,72 @@ export type Database = {
         };
         Relationships: [];
       };
+      pratos: {
+        Row: {
+          id: string;
+          user_id: string;
+          nome: string;
+          tipo: string;
+          cor: string;
+          ordem: number;
+          ativo: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          nome: string;
+          tipo?: string;
+          cor?: string;
+          ordem?: number;
+          ativo?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          nome?: string;
+          tipo?: string;
+          cor?: string;
+          ordem?: number;
+          ativo?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      alimentacao_dias: {
+        Row: {
+          id: string;
+          user_id: string;
+          data: string;
+          alcool: string | null;
+          doce: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          data: string;
+          alcool?: string | null;
+          doce?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          data?: string;
+          alcool?: string | null;
+          doce?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       rotina_itens: {
         Row: {
+          prato_id: string | null;
           id: string;
           user_id: string;
           horario: string | null;
@@ -179,6 +246,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           horario?: string | null;
@@ -196,6 +264,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           horario?: string | null;
@@ -297,6 +366,7 @@ export type Database = {
       };
       agenda_eventos: {
         Row: {
+          prato_id: string | null;
           id: string;
           user_id: string;
           titulo: string;
@@ -321,6 +391,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo: string;
@@ -345,6 +416,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo?: string;
@@ -756,6 +828,7 @@ export type Database = {
       };
       kanban_cartoes: {
         Row: {
+          prato_id: string | null;
           id: string;
           user_id: string;
           titulo: string;
@@ -771,6 +844,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo: string;
@@ -786,6 +860,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          prato_id?: string | null;
           id?: string;
           user_id?: string;
           titulo?: string;

@@ -1,5 +1,6 @@
 import {
   IconRepeat,
+  IconChartDonut,
   IconSettings,
   IconLanguage,
   IconNotebook,
@@ -25,6 +26,7 @@ export type ModuloMenu = {
  */
 export const MENU_MODULOS: ModuloMenu[] = [
   { label: "Rotina do Dia", to: "/rotinas", icon: IconRepeat },
+  { label: "Pratos da Vida", to: "/pratos", icon: IconChartDonut },
   { label: "Agenda", to: "/agenda", icon: IconCalendar },
   { label: "Lista de Prioridades", to: "/prioridades", icon: IconFlag },
   { label: "Kanban", to: "/kanban", icon: IconLayoutKanban },

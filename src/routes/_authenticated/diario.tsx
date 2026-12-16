@@ -54,6 +54,7 @@ import {
   useRegistrosRotina,
 } from "@/features/rotina/hooks";
 import { itensMencionados } from "@/features/rotina/service";
+import { CartaoAlimentacao } from "@/features/pratos/components/cartao-alimentacao";
 
 export const Route = createFileRoute("/_authenticated/diario")({
   component: Diario,
@@ -495,6 +496,8 @@ function Diario() {
           <strong className="text-foreground">{checkinsNaSemana}</strong>/7 na academia (semana)
         </span>
       </div>
+
+      <CartaoAlimentacao className="mb-4" />
 
       {entradas.length > 0 && (
         <div className="relative mb-4">

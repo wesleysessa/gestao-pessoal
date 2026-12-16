@@ -55,6 +55,7 @@ import {
   useReordenarColuna,
   useUpdateCartao,
 } from "@/features/kanban/hooks";
+import { SeletorPrato } from "@/features/pratos/components/seletor-prato";
 import {
   COLUNA_INFO,
   COLUNAS_KANBAN,
@@ -288,6 +289,7 @@ function DialogCartao({
   );
   const [prazo, setPrazo] = useState(cartao?.prazo ?? "");
   const [escopo, setEscopo] = useState<Escopo>((cartao?.escopo as Escopo) ?? "pessoal");
+  const [pratoId, setPratoId] = useState<string | null>(cartao?.prato_id ?? null);
 
   const salvando = criar.isPending || atualizar.isPending;
 
@@ -303,6 +305,7 @@ function DialogCartao({
       prioridade,
       prazo: prazo || null,
       escopo,
+      prato_id: pratoId,
     };
     const erro = { onError: (e: Error) => toast.error(e.message) };
     if (cartao) {
@@ -423,6 +426,12 @@ function DialogCartao({
             ))}
           </div>
         </div>
+
+        <SeletorPrato
+          valor={pratoId}
+          onChange={setPratoId}
+          dica="Sem prato, cartão Profissional conta em Trabalho."
+        />
 
         <DialogFooter className="flex-row items-center gap-2 sm:justify-between">
           {cartao ? (
