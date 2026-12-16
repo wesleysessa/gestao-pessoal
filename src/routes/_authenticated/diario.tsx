@@ -54,6 +54,7 @@ import {
   useRegistrosRotina,
 } from "@/features/rotina/hooks";
 import { itensMencionados } from "@/features/rotina/service";
+import { corPercentual, percentualRotina } from "@/features/rotina/percentual";
 import { AlimentacaoDoDia } from "@/features/pratos/components/cartao-alimentacao";
 
 export const Route = createFileRoute("/_authenticated/diario")({
@@ -246,6 +247,26 @@ function Diario() {
   const desmarcarAcademia = useDesmarcarCheckinAcademia();
   const { data: itensRotina = [] } = useItensRotina();
   const marcarRotinaDiario = useMarcarRotinaPeloDiario();
+
+  // Percentual da Rotina em cada entrada: uma consulta só, do dia mais antigo
+  // ao mais recente da lista. Dias antes de a Rotina existir não mostram nada.
+  const inicioRotina = useMemo(() => {
+    const datas = itensRotina.map((i) => dataLocalDe(i.created_at)).sort();
+    return datas[0] ?? null;
+  }, [itensRotina]);
+  const faixaRotina = useMemo(() => {
+    const datas = entradas.map((e) => e.data).filter((d) => inicioRotina && d >= inicioRotina);
+    datas.sort();
+    return datas.length ? { de: datas[0], ate: datas[datas.length - 1] } : null;
+  }, [entradas, inicioRotina]);
+  const { data: registrosRotinaLista = [] } = useRegistrosRotina(
+    faixaRotina?.de ?? "",
+    faixaRotina?.ate ?? "",
+  );
+  function pctRotinaDe(data: string): number | null {
+    if (!faixaRotina || !inicioRotina || data < inicioRotina) return null;
+    return percentualRotina(itensRotina, registrosRotinaLista, data).doDia;
+  }
 
   const [editando, setEditando] = useState<EntradaDiario | null>(null);
   const [dataEntrada, setDataEntrada] = useState(hoje());
@@ -812,10 +833,24 @@ function Diario() {
                     </button>
                   </div>
                 </div>
-                {(e.humor != null || e.energia != null) && (
+                {(e.humor != null || e.energia != null || pctRotinaDe(e.data) != null) && (
                   <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     {e.humor != null && <span>Humor: {HUMORES[e.humor - 1]}</span>}
                     {e.energia != null && <span>Energia: {e.energia}/5</span>}
+                    {pctRotinaDe(e.data) != null && (
+                      <Link
+                        to="/rotinas"
+                        search={{ data: e.data }}
+                        onClick={(ev) => ev.stopPropagation()}
+                        className="hover:underline"
+                        title="Abrir o Meu dia desta data"
+                      >
+                        Rotina:{" "}
+                        <strong className={corPercentual(pctRotinaDe(e.data)).texto}>
+                          {Math.round((pctRotinaDe(e.data) ?? 0) * 100)}%
+                        </strong>
+                      </Link>
+                    )}
                   </div>
                 )}
                 {e.nota != null && (

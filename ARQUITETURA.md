@@ -45,7 +45,22 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Roteiro fixo, com horário, etiqueta, descrição e dias da semana em que vale.
 - Cada item é marcado como **Cumpri**, **Cumpri, mas diferente** ou
   **Não cumpri**. Os dois últimos perguntam o porquê.
-- Toque rápido no círculo: vazio vira "cumpri"; "cumpri" volta a vazio.
+- Toque rápido no círculo: vazio vira "cumpri"; "cumpri" volta a vazio. Hoje,
+  grava a hora atual; em dia passado, pergunta "Que horas?" (dá para pular).
+- **Percentual** (`src/features/rotina/percentual.ts`, conta única usada no Meu
+  dia, no Diário e no conector): cumpridos = Cumpri + Cumpri, mas diferente.
+  "Do dia" = cumpridos ÷ todos os itens do dia. "Até agora" (só hoje) =
+  cumpridos ÷ (itens com horário até agora + itens sem horário já marcados +
+  itens cumpridos antes da hora). Cores: ≥70% verde, 40–69% âmbar, <40%
+  vermelho. Cabeçalho com o número, barra e contagem por status; na faixa de
+  dias, o "3/10" toma a cor do percentual daquele dia.
+- **Horário realizado** (`rotina_registros.realizado_em`): aparece "feito 7h12"
+  sob o horário planejado (âmbar se diferir mais de 30 min; toque para
+  corrigir). Não aparece em "Não cumpri" nem sem marcação. Origem da hora:
+  toque rápido hoje = agora; dia passado = pergunta; diálogo "Cumpri"/"Cumpri,
+  mas diferente" = campo "Feito às"; Claude = hora da marcação ou a informada
+  (`feito_as`); Diário = vazio; pulseira = hora em que pegou no sono.
+- `/rotinas?data=AAAA-MM-DD` abre o Meu dia naquela data.
 - Mostra o que ficou fora do plano na semana.
 - "Excluir" um item **arquiva**: o histórico dos dias passados continua.
 - Cada item pode ter palavras-chave. Se o Diário disser que aquilo foi feito, o
@@ -132,6 +147,9 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Absorveu o antigo módulo Saúde em 18/08/2026.
 - Falar de treino no texto marca a academia do dia. Só marca, nunca desmarca.
 - Também marca itens da Rotina do Dia (ver acima).
+- Cada entrada mostra "Rotina: X%" (percentual do dia, calculado na hora, com a
+  cor da faixa) ao lado de Humor e Energia; tocar abre o Meu dia daquela data.
+  Não aparece em dias antes de a Rotina existir. Uma consulta só para a lista.
 - Alimentação (álcool e doce) dentro do formulário da entrada, entre Energia e
   Nota; vale para a data da entrada e salva ao tocar (ver Pratos da Vida).
 

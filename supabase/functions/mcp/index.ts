@@ -326,7 +326,13 @@ type ItemRotinaDia = {
   descricao: string | null;
   palavras_chave: string[];
   skills: string[];
-  registro?: { status: string; o_que_houve: string | null; motivo: string | null; origem: string };
+  registro?: {
+    status: string;
+    o_que_houve: string | null;
+    motivo: string | null;
+    origem: string;
+    realizado_em: string | null;
+  };
 };
 
 /** Itens da rotina que valem no dia (ativos, no dia da semana certo), com o registro do dia. */
@@ -344,7 +350,7 @@ async function rotinaDoDia(db: SupabaseClient, dia: string): Promise<ItemRotinaD
       .order("ordem", { ascending: true }),
     db
       .from("rotina_registros")
-      .select("item_id, status, o_que_houve, motivo, origem")
+      .select("item_id, status, o_que_houve, motivo, origem, realizado_em")
       .eq("data", dia),
   ]);
   if (e1) throw e1;
@@ -369,6 +375,10 @@ function resumoItemRotina(i: ItemRotinaDia) {
     status: i.registro ? STATUS_ROTINA_LABEL[i.registro.status] : "sem marcação",
     o_que_houve: i.registro?.o_que_houve ?? undefined,
     por_que: i.registro?.motivo ?? undefined,
+    feito_as:
+      i.registro && i.registro.status !== "nao_feito" && i.registro.realizado_em
+        ? i.registro.realizado_em.slice(0, 5)
+        : undefined,
     marcado_por:
       i.registro?.origem === "pulseira"
         ? "marcado pela pulseira"
@@ -376,6 +386,26 @@ function resumoItemRotina(i: ItemRotinaDia) {
           ? "marcado pelo diário"
           : undefined,
   };
+}
+
+/**
+ * Percentual da Rotina (mesma conta da tela): cumpridos = feito + diferente.
+ * do_dia = cumpridos ÷ todos os itens; ate_agora (só hoje) = cumpridos ÷ itens com
+ * horário até agora + itens sem horário já marcados + cumpridos antes da hora.
+ */
+function percentualRotina(itens: ItemRotinaDia[], dia: string) {
+  const cumprido = (i: ItemRotinaDia) => !!i.registro && i.registro.status !== "nao_feito";
+  const cumpridos = itens.filter(cumprido).length;
+  const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : undefined);
+  let ateAgora: string | undefined;
+  if (dia === hoje()) {
+    const agora = horaLocal(new Date().toISOString());
+    const base = itens.filter(
+      (i) => cumprido(i) || (i.horario ? i.horario.slice(0, 5) <= agora : !!i.registro),
+    );
+    ateAgora = pct(cumpridos, base.length);
+  }
+  return { ate_agora: ateAgora, do_dia: pct(cumpridos, itens.length) };
 }
 
 /** Texto do diário que fala de um item da rotina marca como cumprido (nunca sobrescreve). */
@@ -2221,6 +2251,7 @@ const FERRAMENTAS: {
           nao_cumpridos: contar("nao_feito"),
           sem_marcacao: itens.filter((i) => !i.registro).length,
         },
+        percentual: percentualRotina(itens, dia),
         itens: itens.map(resumoItemRotina),
       };
     },
@@ -2237,6 +2268,11 @@ const FERRAMENTAS: {
         status: { type: "string", enum: [...STATUS_ROTINA] },
         data: { type: "string", description: "AAAA-MM-DD (padrão: hoje; não pode ser futuro)." },
         por_que: { type: "string", description: "O motivo." },
+        feito_as: {
+          type: "string",
+          description:
+            "HH:MM em que o item foi feito, se o usuário disser (ex.: 'fiz o inglês às 7h10'). Sem isso: hora atual se a data é hoje; vazio em dia passado. Ignorado em 'nao_feito'.",
+        },
       },
       required: ["item_id", "status"],
       additionalProperties: false,
@@ -2249,6 +2285,14 @@ const FERRAMENTAS: {
       const status = umDe(a.status, "status", STATUS_ROTINA);
       const item = (await rotinaDoDia(db, dia)).find((i) => i.id === id);
       if (!item) throw new Erro("Item não encontrado na rotina desse dia.");
+      const feitoAs =
+        status === "nao_feito"
+          ? null
+          : a.feito_as
+            ? hora(a.feito_as, "feito_as")
+            : dia === hoje()
+              ? horaLocal(new Date().toISOString())
+              : null;
       const { error } = await db.from("rotina_registros").upsert(
         {
           item_id: id,
@@ -2256,12 +2300,20 @@ const FERRAMENTAS: {
           status,
           o_que_houve: null,
           motivo: status === "feito" ? null : texto(a.por_que, "por_que"),
+          realizado_em: feitoAs,
           origem: "claude",
         },
         { onConflict: "item_id,data" },
       );
       if (error) throw error;
-      return { marcado: { item: item.titulo, data: dia, status: STATUS_ROTINA_LABEL[status] } };
+      return {
+        marcado: {
+          item: item.titulo,
+          data: dia,
+          status: STATUS_ROTINA_LABEL[status],
+          feito_as: feitoAs ?? undefined,
+        },
+      };
     },
   },
 
@@ -2288,7 +2340,13 @@ const FERRAMENTAS: {
         const { data: criados, error } = await db
           .from("rotina_registros")
           .upsert(
-            vazios.map((i) => ({ item_id: i.id, data: dia, status: "feito", origem: "claude" })),
+            vazios.map((i) => ({
+              item_id: i.id,
+              data: dia,
+              status: "feito",
+              origem: "claude",
+              realizado_em: horaLocal(new Date().toISOString()),
+            })),
             { onConflict: "item_id,data", ignoreDuplicates: true },
           )
           .select("item_id");
@@ -2456,6 +2514,7 @@ const FERRAMENTAS: {
         },
         diario_escrito: (diario.count ?? 0) > 0,
         rotina_do_dia: rotina.map(resumoItemRotina),
+        rotina_percentual: percentualRotina(rotina, dia),
       };
     },
   },
@@ -2573,7 +2632,7 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.4.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.5.0" },
         instructions:
           "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo. 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });

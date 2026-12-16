@@ -12,7 +12,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { toast } from "sonner";
-import { SectionHeader } from "@/components/ds";
+import { MeterBar, SectionHeader } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,13 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { SeletorPrato } from "@/features/pratos/components/seletor-prato";
-import { addDias, domingoDaSemana, fmtData, hoje } from "@/lib/data";
+import { addDias, domingoDaSemana, fmtData, hoje, horaAgora } from "@/lib/data";
+import {
+  atrasoMinutos,
+  corPercentual,
+  fmtRealizado,
+  percentualRotina,
+} from "@/features/rotina/percentual";
 import {
   useArquivarItemRotina,
   useCarregarModeloRotina,
@@ -47,6 +53,9 @@ import {
 } from "@/features/rotina/types";
 
 export const Route = createFileRoute("/_authenticated/rotinas")({
+  // ?data=AAAA-MM-DD abre o Meu dia naquela data (link do Diário).
+  validateSearch: (s: Record<string, unknown>): { data?: string } =>
+    typeof s.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.data) ? { data: s.data } : {},
   component: RotinaDoDia,
 });
 
@@ -58,7 +67,9 @@ const STATUS_ESTILO: Record<StatusRotina, { botao: string; icone: typeof IconChe
 
 function RotinaDoDia() {
   const { data: itens = [], isLoading } = useItensRotina();
-  const [dataSel, setDataSel] = useState(hoje());
+  const busca = Route.useSearch();
+  const [dataSel, setDataSel] = useState(busca.data ?? hoje());
+  const [perguntaHora, setPerguntaHora] = useState<ItemRotina | null>(null);
   const [editando, setEditando] = useState(false);
   const [itemStatus, setItemStatus] = useState<ItemRotina | null>(null);
   const [itemEdicao, setItemEdicao] = useState<ItemRotina | "novo" | null>(null);
@@ -79,14 +90,11 @@ function RotinaDoDia() {
     [itens, dataSel, editando],
   );
 
-  const resumo = useMemo(() => {
-    const c = { feito: 0, diferente: 0, nao_feito: 0 };
-    for (const i of itensDoDia(itens, dataSel)) {
-      const r = registros.find((x) => x.item_id === i.id && x.data === dataSel);
-      if (r) c[r.status as StatusRotina]++;
-    }
-    return c;
-  }, [itens, registros, dataSel]);
+  const pct = useMemo(
+    () => percentualRotina(itens, registros, dataSel),
+    [itens, registros, dataSel],
+  );
+  const pctPrincipal = pct.ateAgora ?? pct.doDia;
 
   const desviosSemana = useMemo(
     () =>
@@ -101,8 +109,15 @@ function RotinaDoDia() {
   function toqueRapido(item: ItemRotina) {
     const r = registroDe(item.id, dataSel);
     const erro = { onError: (e: Error) => toast.error(e.message) };
-    if (!r) marcar.mutate({ itemId: item.id, data: dataSel, status: "feito" }, erro);
-    else if (r.status === "feito") desmarcar.mutate({ itemId: item.id, data: dataSel }, erro);
+    if (!r) {
+      // Hoje: marca com a hora atual, sem perguntar. Outro dia: pergunta a hora.
+      if (dataSel === hoje())
+        marcar.mutate(
+          { itemId: item.id, data: dataSel, status: "feito", realizadoEm: horaAgora() },
+          erro,
+        );
+      else setPerguntaHora(item);
+    } else if (r.status === "feito") desmarcar.mutate({ itemId: item.id, data: dataSel }, erro);
     else setItemStatus(item);
   }
 
@@ -166,31 +181,40 @@ function RotinaDoDia() {
             dataSel={dataSel}
             onSelecionar={setDataSel}
             progresso={(d) => {
-              const doD = itensDoDia(itens, d);
-              const feitos = registros.filter(
-                (r) =>
-                  r.data === d && r.status !== "nao_feito" && doD.some((i) => i.id === r.item_id),
-              ).length;
-              return { feitos, total: doD.length };
+              const p = percentualRotina(itens, registros, d);
+              return { feitos: p.cumpridos, total: p.total, cor: corPercentual(p.doDia).texto };
             }}
           />
-          <p className="mb-3 text-xs text-muted-foreground">
-            {dataSel === hoje() ? "Hoje" : fmtData(dataSel)}:{" "}
-            <strong className="text-foreground">{resumo.feito}</strong> cumpridos
-            {resumo.diferente > 0 && (
-              <>
-                {" · "}
-                <strong className="text-foreground">{resumo.diferente}</strong> diferente do plano
-              </>
-            )}
-            {resumo.nao_feito > 0 && (
-              <>
-                {" · "}
-                <strong className="text-foreground">{resumo.nao_feito}</strong> não cumpridos
-              </>
-            )}{" "}
-            de {doDia.length}
-          </p>
+          <div className="mb-3 rounded-xl border border-border bg-card p-3">
+            <div className="flex items-baseline gap-2">
+              <span
+                className={cn("text-2xl font-bold tabular-nums", corPercentual(pctPrincipal).texto)}
+              >
+                {pctPrincipal == null ? "—" : `${Math.round(pctPrincipal * 100)}%`}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                {pct.ateAgora != null
+                  ? "até agora"
+                  : dataSel === hoje()
+                    ? "do dia"
+                    : `em ${fmtData(dataSel)}`}
+              </span>
+              {pct.ateAgora != null && pct.doDia != null && (
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {Math.round(pct.doDia * 100)}% do dia
+                </span>
+              )}
+            </div>
+            <MeterBar
+              className="my-2"
+              value={(pctPrincipal ?? 0) * 100}
+              color={corPercentual(pctPrincipal).barra}
+            />
+            <p className="text-xs text-muted-foreground">
+              {pct.feito} cumpridos · {pct.diferente} diferente · {pct.naoFeito} não cumprido
+              {pct.naoFeito === 1 ? "" : "s"} · {pct.semMarcacao} sem marcação
+            </p>
+          </div>
         </>
       )}
 
@@ -214,6 +238,21 @@ function RotinaDoDia() {
                   <div className="text-[11px] leading-tight text-muted-foreground">
                     {item.rotulo_horario}
                   </div>
+                )}
+                {r && r.status !== "nao_feito" && r.realizado_em && (
+                  <button
+                    type="button"
+                    title="Corrigir a hora"
+                    onClick={() => setItemStatus(item)}
+                    className={cn(
+                      "mt-0.5 text-left text-[11px] font-medium leading-tight underline-offset-2 hover:underline",
+                      (atrasoMinutos(item.horario, r.realizado_em) ?? 0) > 30
+                        ? "text-amber-600"
+                        : "text-foreground",
+                    )}
+                  >
+                    feito {fmtRealizado(r.realizado_em)}
+                  </button>
                 )}
               </div>
               <button
@@ -373,6 +412,9 @@ function RotinaDoDia() {
           onFechar={() => setItemStatus(null)}
         />
       )}
+      {perguntaHora && (
+        <DialogHora item={perguntaHora} data={dataSel} onFechar={() => setPerguntaHora(null)} />
+      )}
       {itemEdicao && (
         <DialogItem
           item={itemEdicao === "novo" ? null : itemEdicao}
@@ -393,7 +435,7 @@ function SemanaNav({
   inicio: string;
   dataSel: string;
   onSelecionar: (d: string) => void;
-  progresso: (d: string) => { feitos: number; total: number };
+  progresso: (d: string) => { feitos: number; total: number; cor: string };
 }) {
   const dias = Array.from({ length: 7 }, (_, i) => addDias(inicio, i));
   const hj = hoje();
@@ -409,7 +451,7 @@ function SemanaNav({
       </button>
       <div className="grid flex-1 grid-cols-7 gap-1">
         {dias.map((d) => {
-          const { feitos, total } = progresso(d);
+          const { feitos, total, cor } = progresso(d);
           const futuro = d > hj;
           return (
             <button
@@ -426,7 +468,13 @@ function SemanaNav({
             >
               <span className="opacity-70">{DIAS_SEMANA_CURTO[diaDaSemana(d)]}</span>
               <span className="text-sm font-semibold">{Number(d.slice(8))}</span>
-              <span className={cn("tabular-nums", futuro && "opacity-0")}>
+              <span
+                className={cn(
+                  "tabular-nums",
+                  futuro && "opacity-0",
+                  d !== dataSel && total > 0 && `font-semibold ${cor}`,
+                )}
+              >
                 {feitos}/{total}
               </span>
             </button>
@@ -462,6 +510,9 @@ function DialogStatus({
     (registro?.status as StatusRotina) ?? null,
   );
   const [motivo, setMotivo] = useState(registro?.motivo ?? "");
+  const [feitoAs, setFeitoAs] = useState(
+    registro?.realizado_em?.slice(0, 5) ?? (data === hoje() ? horaAgora() : ""),
+  );
 
   function salvar() {
     if (!status) return;
@@ -472,6 +523,7 @@ function DialogStatus({
         status,
         oQueHouve: registro?.o_que_houve ?? null,
         motivo: motivo.trim() || null,
+        realizadoEm: feitoAs || null,
       },
       { onSuccess: onFechar, onError: (e: Error) => toast.error(e.message) },
     );
@@ -513,6 +565,27 @@ function DialogStatus({
             );
           })}
         </div>
+        {(status === "feito" || status === "diferente") && (
+          <div className="flex items-center gap-2">
+            <Label htmlFor="rot-feito-as">Feito às</Label>
+            <Input
+              id="rot-feito-as"
+              type="time"
+              className="w-28"
+              value={feitoAs}
+              onChange={(e) => setFeitoAs(e.target.value)}
+            />
+            {feitoAs && (
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline"
+                onClick={() => setFeitoAs("")}
+              >
+                sem horário
+              </button>
+            )}
+          </div>
+        )}
         {status && status !== "feito" && (
           <div className="space-y-1">
             <Label htmlFor="rot-motivo">Por quê?</Label>
@@ -789,6 +862,53 @@ function DialogItem({
             className="ml-auto"
             disabled={!titulo.trim() || salvarItem.isPending}
             onClick={salvar}
+          >
+            Salvar
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Marcar "Cumpri" num dia que não é hoje: pergunta a hora (pode pular). */
+function DialogHora({
+  item,
+  data,
+  onFechar,
+}: {
+  item: ItemRotina;
+  data: string;
+  onFechar: () => void;
+}) {
+  const marcar = useMarcarRotina();
+  const [hora, setHora] = useState(item.horario?.slice(0, 5) ?? "");
+
+  function salvar(realizadoEm: string | null) {
+    marcar.mutate(
+      { itemId: item.id, data, status: "feito", realizadoEm },
+      { onSuccess: onFechar, onError: (e: Error) => toast.error(e.message) },
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="max-w-xs">
+        <DialogHeader>
+          <DialogTitle>Que horas?</DialogTitle>
+          <p className="text-xs text-muted-foreground">
+            {item.titulo} · {fmtData(data)}
+          </p>
+        </DialogHeader>
+        <Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+        <div className="flex gap-2">
+          <Button variant="ghost" disabled={marcar.isPending} onClick={() => salvar(null)}>
+            Pular
+          </Button>
+          <Button
+            className="ml-auto"
+            disabled={marcar.isPending || !hora}
+            onClick={() => salvar(hora)}
           >
             Salvar
           </Button>

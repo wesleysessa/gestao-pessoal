@@ -67,6 +67,8 @@ export type MarcacaoRotina = {
   status: StatusRotina;
   oQueHouve?: string | null;
   motivo?: string | null;
+  /** "HH:MM" — só para Cumpri / Cumpri, mas diferente. */
+  realizadoEm?: string | null;
 };
 
 export async function marcarRotina(m: MarcacaoRotina) {
@@ -77,6 +79,7 @@ export async function marcarRotina(m: MarcacaoRotina) {
       status: m.status,
       o_que_houve: m.status === "feito" ? null : (m.oQueHouve ?? null),
       motivo: m.status === "feito" ? null : (m.motivo ?? null),
+      realizado_em: m.status === "nao_feito" ? null : (m.realizadoEm ?? null),
       origem: "manual",
     },
     { onConflict: "item_id,data" },
@@ -147,7 +150,7 @@ export async function marcarRotinaPelaPulseira(): Promise<{
 
   const criadoEm = dataLocalDe(item.created_at);
   const limite = item.sono_limite.slice(0, 5);
-  const porNoite = new Map<string, { status: string; texto: string }>();
+  const porNoite = new Map<string, { hhmm: string; status: string; texto: string }>();
   for (const n of noites ?? []) {
     const inicio = new Date(n.sono_inicio!);
     const h = inicio.getHours();
@@ -157,6 +160,7 @@ export async function marcarRotinaPelaPulseira(): Promise<{
     const hhmm = `${pad(h)}:${pad(inicio.getMinutes())}`;
     const cumpriu = h >= 12 && hhmm <= limite;
     porNoite.set(noite, {
+      hhmm,
       status: cumpriu ? "feito" : "nao_feito",
       texto: `Pulseira: dormiu às ${h}h${pad(inicio.getMinutes())}`,
     });
@@ -166,12 +170,13 @@ export async function marcarRotinaPelaPulseira(): Promise<{
   const { data: criados, error: e3 } = await supabase
     .from("rotina_registros")
     .upsert(
-      [...porNoite].map(([data, { status, texto }]) => ({
+      [...porNoite].map(([data, { hhmm, status, texto }]) => ({
         item_id: item.id,
         data,
         status,
         o_que_houve: status === "feito" ? texto : null,
         motivo: status === "feito" ? null : texto,
+        realizado_em: hhmm,
         origem: "pulseira",
       })),
       { onConflict: "item_id,data", ignoreDuplicates: true },

@@ -24,6 +24,7 @@ export function useRegistrosRotina(de: string, ate: string) {
   return useQuery({
     queryKey: [...KEY_REGISTROS, de, ate],
     queryFn: () => listRegistrosRotina(de, ate),
+    enabled: !!de && !!ate,
   });
 }
 

@@ -297,6 +297,7 @@ export type Database = {
       };
       rotina_registros: {
         Row: {
+          realizado_em: string | null;
           id: string;
           user_id: string;
           item_id: string;
@@ -309,6 +310,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          realizado_em?: string | null;
           id?: string;
           user_id?: string;
           item_id: string;
@@ -321,6 +323,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          realizado_em?: string | null;
           id?: string;
           user_id?: string;
           item_id?: string;
