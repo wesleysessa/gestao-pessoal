@@ -1,7 +1,7 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
 // "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
 // Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário, Livros, Hidratação e
-// Rotina do Dia — e
+// Rotina do Dia e Pratos da Vida — e
 // panoramas do dia/semana que cruzam todos eles — por
 // conversa (inclusive ditada no celular).
 //
@@ -704,6 +704,189 @@ async function abertosKanbanEPrioridades(db: SupabaseClient) {
 const contarPorCor = (lista: Record<string, any>[]) =>
   Object.fromEntries(CORES_PRIORIDADE.map((c) => [c, lista.filter((p) => p.cor === c).length]));
 
+// ---------------------------------------------------------------- pratos da vida
+
+/** Mesma regra de src/features/pratos/calculo.ts — manter as duas iguais. */
+const ALCOOL = ["nao", "moderado", "abusei"] as const;
+const DOCE = ["nao", "uma", "ambas"] as const;
+const ESTADO_PRATO: Record<string, string> = {
+  girando: "🟢 girando",
+  balancando: "🟡 balançando",
+  parando: "🔴 parando",
+  sem_plano: "⚪ sem plano",
+};
+
+type PratoDb = { id: string; nome: string; tipo: string; ordem: number };
+
+async function listarPratos(db: SupabaseClient): Promise<PratoDb[]> {
+  const { data: pratos, error } = await db
+    .from("pratos")
+    .select("id, nome, tipo, ordem")
+    .eq("ativo", true)
+    .order("ordem", { ascending: true });
+  if (error) throw error;
+  return pratos ?? [];
+}
+
+const PRATO_PROP = {
+  type: "string",
+  description:
+    "Prato da vida (nome, ex.: Saúde, Espiritualidade, Família, Conhecimento, Trabalho, Finanças, Amizades — veja pratos_balanco). Vazio tira o prato.",
+};
+
+/** Nome do prato → id (aceita sem acento e começo do nome). Vazio = sem prato. */
+async function resolverPrato(db: SupabaseClient, v: unknown): Promise<string | null> {
+  const nome = texto(v, "prato");
+  if (!nome) return null;
+  const pratos = await listarPratos(db);
+  const alvo = normalizarMencao(nome).trim();
+  const achado =
+    pratos.find((p) => normalizarMencao(p.nome) === alvo) ??
+    pratos.find((p) => normalizarMencao(p.nome).startsWith(alvo));
+  if (!achado)
+    throw new Erro(
+      `Prato "${nome}" não existe. Pratos: ${
+        pratos.map((p) => p.nome).join(", ") ||
+        "nenhum ainda (abra a tela Pratos da Vida no app uma vez)"
+      }.`,
+    );
+  return achado.id;
+}
+
+function diaLimpo(a?: { alcool: string | null; doce: string | null }): boolean {
+  return !!a?.alcool && !!a?.doce && a.alcool !== "abusei" && a.doce !== "ambas";
+}
+
+type LinhaPratoMcp = { origem: string; item: string; feitos: number; planejados: number };
+
+/** Balanço dos pratos na janela [de, ate] (planejado só até hoje). */
+async function balancoPratos(db: SupabaseClient, de: string, ate: string) {
+  const limite = ate < hoje() ? ate : hoje();
+  const pratos = await listarPratos(db);
+  if (pratos.length === 0) return null;
+  const [itensR, regsR, agenda, cartoesR, academiaR, agua, alimR] = await Promise.all([
+    db.from("rotina_itens").select("id, titulo, dias_semana, prato_id").eq("ativo", true),
+    db.from("rotina_registros").select("item_id, data, status").gte("data", de).lte("data", limite),
+    compromissosEntre(db, de, limite),
+    db
+      .from("kanban_cartoes")
+      .select("id, titulo, escopo, prato_id, concluido_em")
+      .eq("coluna", "concluido")
+      .gte("concluido_em", limitesDoDia(de).de)
+      .lt("concluido_em", limitesDoDia(ate).ate),
+    db.from("academia_checkins").select("data").gte("data", de).lte("data", limite),
+    aguaPorDia(db, de, limite),
+    db.from("alimentacao_dias").select("data, alcool, doce").gte("data", de).lte("data", limite),
+  ]);
+  for (const r of [itensR, regsR, cartoesR, academiaR, alimR]) if (r.error) throw r.error;
+
+  const ids = new Set(pratos.map((p) => p.id));
+  const porNome = new Map(pratos.map((p) => [normalizarMencao(p.nome).trim(), p.id]));
+  const linhas = new Map<string | null, Map<string, LinhaPratoMcp>>();
+  function somar(
+    prato: string | null,
+    chave: string,
+    origem: string,
+    item: string,
+    p: number,
+    f: number,
+  ) {
+    const m = linhas.get(prato) ?? linhas.set(prato, new Map()).get(prato)!;
+    const l = m.get(chave) ?? { origem, item, feitos: 0, planejados: 0 };
+    l.planejados += p;
+    l.feitos += f;
+    m.set(chave, l);
+  }
+  const dias: string[] = [];
+  for (let d = de; d <= limite; d = addDias(d, 1)) dias.push(d);
+
+  for (const dia of dias) {
+    const [a, m, d] = dia.split("-").map(Number);
+    const dow = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+    for (const item of itensR.data ?? []) {
+      if (item.dias_semana?.length && !item.dias_semana.includes(dow)) continue;
+      const prato = item.prato_id && ids.has(item.prato_id) ? item.prato_id : null;
+      const r = (regsR.data ?? []).find((x) => x.item_id === item.id && x.data === dia);
+      somar(prato, `r:${item.id}`, "rotina", item.titulo, 1, r && r.status !== "nao_feito" ? 1 : 0);
+    }
+  }
+  for (const o of agenda) {
+    if (o.evento.aniversario) continue;
+    const ev = o.evento as Evento & { prato_id?: string | null };
+    const txt = `${ev.titulo} ${ev.local ?? ""}`;
+    const prato =
+      ev.prato_id && ids.has(ev.prato_id)
+        ? ev.prato_id
+        : txt.includes("💸") || normalizarMencao(txt).includes("contas a pagar")
+          ? (porNome.get("financas") ?? null)
+          : ev.escopo === "profissional"
+            ? (porNome.get("trabalho") ?? null)
+            : null;
+    somar(prato, `a:${ev.id}`, "agenda", ev.titulo, 1, o.concluido ? 1 : 0);
+  }
+  for (const c of cartoesR.data ?? []) {
+    const prato =
+      c.prato_id && ids.has(c.prato_id)
+        ? c.prato_id
+        : c.escopo === "profissional"
+          ? (porNome.get("trabalho") ?? null)
+          : null;
+    if (prato) somar(prato, `k:${c.id}`, "kanban concluído", c.titulo, 0, 1);
+  }
+  const saude = porNome.get("saude");
+  let diasLimpos = 0;
+  if (saude) {
+    const academia = new Set((academiaR.data ?? []).map((x) => x.data));
+    for (const dia of dias) {
+      const ag = agua.find((x) => x.data === dia);
+      if (ag?.meta_ml)
+        somar(
+          saude,
+          "s:agua",
+          "saúde",
+          "Hidratação (meta batida)",
+          1,
+          ag.total_ml >= ag.meta_ml ? 1 : 0,
+        );
+      somar(saude, "s:academia", "saúde", "Academia", 1, academia.has(dia) ? 1 : 0);
+      const limpo = diaLimpo((alimR.data ?? []).find((x) => x.data === dia)) ? 1 : 0;
+      diasLimpos += limpo;
+      somar(saude, "s:alim", "saúde", "Alimentação (dia limpo)", 1, limpo);
+    }
+  }
+
+  const resultado = pratos.map((p) => {
+    const ls = [...(linhas.get(p.id)?.values() ?? [])];
+    const planejados = ls.reduce((s, l) => s + l.planejados, 0);
+    const feitos = ls.reduce((s, l) => s + l.feitos, 0);
+    let estado: string;
+    let pct: number | null;
+    if (planejados === 0 && feitos === 0) {
+      estado = p.tipo === "vidro" ? "parando" : "sem_plano";
+      pct = null;
+    } else {
+      pct = planejados > 0 ? Math.min(1, feitos / planejados) : 1;
+      estado = feitos === 0 || pct < 0.4 ? "parando" : pct >= 0.7 ? "girando" : "balancando";
+    }
+    return {
+      prato: p.nome,
+      tipo: p.tipo,
+      estado,
+      percentual: pct == null ? null : Math.round(pct * 100),
+      feitos,
+      planejados,
+      dias_limpos: p.id === saude ? diasLimpos : undefined,
+      detalhes: ls,
+      _ordem: (p.tipo === "vidro" ? (estado === "parando" ? 0 : 1) : 2) * 1000 + p.ordem,
+    };
+  });
+  resultado.sort((x, y) => x._ordem - y._ordem);
+  return {
+    pratos: resultado.map(({ _ordem, ...r }) => r),
+    sem_prato: [...(linhas.get(null)?.values() ?? [])],
+  };
+}
+
 // ---------------------------------------------------------------- ferramentas
 
 type Ctx = { db: SupabaseClient; token: string };
@@ -733,6 +916,7 @@ const CAMPOS_EVENTO = {
   recorrencia_fim: { type: "string", description: "Até quando repete (AAAA-MM-DD), opcional." },
   cor: { type: "string", enum: CORES, description: "Cor do ponto no app (padrão blueberry)." },
   destaque: { type: "boolean", description: "Marca com 🔝 e põe no topo do dia." },
+  prato: PRATO_PROP,
 };
 
 /** Monta as colunas a gravar a partir dos argumentos (só os que vieram). */
@@ -855,8 +1039,9 @@ const FERRAMENTAS: {
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     run: async (a, { db, token }) => {
-      const { kanban_cartao_id: cartaoId, ...resto } = a;
+      const { kanban_cartao_id: cartaoId, prato, ...resto } = a;
       const campos = camposEvento(resto);
+      if ("prato" in a) campos.prato_id = await resolverPrato(db, prato);
       if (!("hora_inicio" in campos)) campos.dia_inteiro = true;
       if (cartaoId) {
         const id = texto(cartaoId, "kanban_cartao_id", true)!;
@@ -896,8 +1081,9 @@ const FERRAMENTAS: {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (a, { db, token }) => {
       const id = texto(a.evento_id, "evento_id", true)!;
-      const { evento_id: _, ...resto } = a;
+      const { evento_id: _, prato, ...resto } = a;
       const campos = camposEvento(resto);
+      if ("prato" in a) campos.prato_id = await resolverPrato(db, prato);
       if (Object.keys(campos).length === 0) throw new Erro("Nada para alterar.");
       const { data: antes, error: e1 } = await db
         .from("agenda_eventos")
@@ -1171,6 +1357,7 @@ const FERRAMENTAS: {
         prioridade: { type: "string", enum: PRIORIDADES_KANBAN },
         prazo: { type: "string", description: "AAAA-MM-DD, opcional." },
         escopo: { type: "string", enum: ESCOPOS },
+        prato: PRATO_PROP,
       },
       required: ["titulo"],
       additionalProperties: false,
@@ -1188,6 +1375,7 @@ const FERRAMENTAS: {
           prioridade: a.prioridade ? umDe(a.prioridade, "prioridade", PRIORIDADES_KANBAN) : "media",
           prazo: a.prazo ? data(a.prazo, "prazo") : null,
           escopo: a.escopo ? umDe(a.escopo, "escopo", ESCOPOS) : "pessoal",
+          prato_id: "prato" in a ? await resolverPrato(db, a.prato) : null,
           ordem: await proximaOrdemKanban(db, coluna),
           movido_em: agora,
           concluido_em: coluna === "concluido" ? agora : null,
@@ -1213,6 +1401,7 @@ const FERRAMENTAS: {
         prioridade: { type: "string", enum: PRIORIDADES_KANBAN },
         prazo: { type: "string", description: "AAAA-MM-DD; vazio tira o prazo." },
         escopo: { type: "string", enum: ESCOPOS },
+        prato: PRATO_PROP,
       },
       required: ["cartao_id"],
       additionalProperties: false,
@@ -1234,6 +1423,7 @@ const FERRAMENTAS: {
       if ("prioridade" in a) c.prioridade = umDe(a.prioridade, "prioridade", PRIORIDADES_KANBAN);
       if ("prazo" in a) c.prazo = a.prazo ? data(a.prazo, "prazo") : null;
       if ("escopo" in a) c.escopo = umDe(a.escopo, "escopo", ESCOPOS);
+      if ("prato" in a) c.prato_id = await resolverPrato(db, a.prato);
       if ("coluna" in a) {
         const coluna = umDe(a.coluna, "coluna", COLUNAS_KANBAN);
         if (coluna !== antes.coluna) {
@@ -1297,6 +1487,7 @@ const FERRAMENTAS: {
         descricao: { type: "string" },
         cor: { type: "string", enum: CORES_PRIORIDADE },
         escopo: { type: "string", enum: ESCOPOS },
+        prato: PRATO_PROP,
       },
       required: ["titulo"],
       additionalProperties: false,
@@ -1311,6 +1502,7 @@ const FERRAMENTAS: {
           descricao: texto(a.descricao, "descricao"),
           cor,
           escopo: a.escopo ? umDe(a.escopo, "escopo", ESCOPOS) : "profissional",
+          prato_id: "prato" in a ? await resolverPrato(db, a.prato) : null,
           concluida: false,
           ordem: await proximaOrdemPrioridade(db, cor),
         })
@@ -1333,6 +1525,7 @@ const FERRAMENTAS: {
         descricao: { type: "string" },
         cor: { type: "string", enum: CORES_PRIORIDADE },
         escopo: { type: "string", enum: ESCOPOS },
+        prato: PRATO_PROP,
         concluida: { type: "boolean" },
       },
       required: ["prioridade_id"],
@@ -1353,6 +1546,7 @@ const FERRAMENTAS: {
       if ("descricao" in a) c.descricao = texto(a.descricao, "descricao");
       if ("escopo" in a) c.escopo = umDe(a.escopo, "escopo", ESCOPOS);
       if ("concluida" in a) c.concluida = a.concluida === true;
+      if ("prato" in a) c.prato_id = await resolverPrato(db, a.prato);
       if ("cor" in a) {
         const cor = umDe(a.cor, "cor", CORES_PRIORIDADE);
         if (cor !== antes.cor) {
@@ -2044,6 +2238,96 @@ const FERRAMENTAS: {
     },
   },
 
+  // ------------------------------------------------------------ Pratos da Vida
+  {
+    name: "pratos_balanco",
+    title: "Balanço dos Pratos da Vida",
+    description:
+      "Quais pratos da vida estão girando e quais estão parando numa janela de 7 dias (padrão: últimos 7 dias, terminando hoje). Vidro (Saúde, Espiritualidade, Família) não pode cair; plástico cai e levanta. Por prato: estado (🟢 ≥70%, 🟡 40–69%, 🔴 <40% ou nada feito; ⚪ sem plano), percentual, feitos/planejados, o que contou e a comparação com os 7 dias anteriores. Também lista o que ficou sem prato. Use para 'como estão meus pratos', na Revisão de domingo ou ao planejar a semana.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ate: { type: "string", description: "Último dia da janela (AAAA-MM-DD; padrão: hoje)." },
+        detalhes: {
+          type: "boolean",
+          description: "Incluir o que contou em cada prato (padrão: true).",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const ate = a.ate ? data(a.ate, "ate") : hoje();
+      const de = addDias(ate, -6);
+      const [atual, anterior] = await Promise.all([
+        balancoPratos(db, de, ate),
+        balancoPratos(db, addDias(de, -7), addDias(ate, -7)),
+      ]);
+      if (!atual)
+        return { aviso: "Ainda não há pratos. Abra a tela Pratos da Vida no app uma vez." };
+      const detalhes = a.detalhes !== false;
+      return {
+        de,
+        ate,
+        regra:
+          "planejado = itens da Rotina do Dia que valiam + compromissos da Agenda (até hoje); feito = Cumpri / Cumpri mas diferente + compromissos concluídos + cartões do Kanban concluídos. Saúde soma por dia: água (meta), academia (check-in) e alimentação (dia limpo).",
+        pratos: atual.pratos.map((p) => {
+          const ant = anterior?.pratos.find((x) => x.prato === p.prato);
+          const pa = ant?.percentual ?? null;
+          return {
+            ...p,
+            estado: ESTADO_PRATO[p.estado],
+            detalhes: detalhes ? p.detalhes : undefined,
+            semana_anterior_percentual: pa,
+            tendencia:
+              p.percentual == null || pa == null
+                ? undefined
+                : p.percentual > pa
+                  ? "subiu"
+                  : p.percentual < pa
+                    ? "caiu"
+                    : "igual",
+          };
+        }),
+        sem_prato: detalhes ? atual.sem_prato : atual.sem_prato.length,
+      };
+    },
+  },
+  {
+    name: "alimentacao_registrar",
+    title: "Registrar alimentação do dia",
+    description:
+      "Registra a alimentação do dia (Pratos da Vida / Saúde): álcool (nao, moderado, abusei) e doce (nao, uma = em uma refeição, ambas = em ambas). Pode mandar só um dos dois; o outro fica como estava. Ex.: 'álcool não, doce em uma refeição'. Dia limpo = álcool não/moderado e doce não/em uma refeição.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        alcool: { type: "string", enum: [...ALCOOL] },
+        doce: { type: "string", enum: [...DOCE] },
+        data: { type: "string", description: "AAAA-MM-DD (padrão: hoje; não pode ser futuro)." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const dia = a.data ? data(a.data, "data") : hoje();
+      if (dia > hoje()) throw new Erro("Não dá para registrar a alimentação de um dia futuro.");
+      const campos: Record<string, unknown> = { data: dia };
+      if (a.alcool) campos.alcool = umDe(a.alcool, "alcool", ALCOOL);
+      if (a.doce) campos.doce = umDe(a.doce, "doce", DOCE);
+      if (!campos.alcool && !campos.doce) throw new Erro("Informe álcool e/ou doce.");
+      const { data: salvo, error } = await db
+        .from("alimentacao_dias")
+        .upsert(campos, { onConflict: "user_id,data" })
+        .select("data, alcool, doce")
+        .single();
+      if (error) throw error;
+      return {
+        registrado: salvo,
+        dia_limpo: salvo.alcool && salvo.doce ? diaLimpo(salvo) : "falta responder o outro item",
+      };
+    },
+  },
+
   // ------------------------------------------------------------ Panoramas (vários módulos)
   {
     name: "panorama_do_dia",
@@ -2113,7 +2397,7 @@ const FERRAMENTAS: {
     name: "panorama_da_semana",
     title: "Panorama da semana",
     description:
-      "Visão da semana: os próximos 7 dias (agenda dia a dia, prazos do Kanban, prioridades em aberto) e um balanço dos últimos 7 dias (compromissos cumpridos, tarefas concluídas, dias que bateram a meta de água, diário: quantas entradas e humor médio). Use para 'como está minha semana', 'planeja minha semana', 'como foi minha semana'.",
+      "Visão da semana: os próximos 7 dias (agenda dia a dia, prazos do Kanban, prioridades em aberto) e um balanço dos últimos 7 dias (compromissos cumpridos, tarefas concluídas, dias que bateram a meta de água, diário: quantas entradas e humor médio, e o balanço dos Pratos da Vida). Use para 'como está minha semana', 'planeja minha semana', 'como foi minha semana'.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2130,7 +2414,7 @@ const FERRAMENTAS: {
       const fim = addDias(inicio, 6);
       const passadoDe = addDias(inicio, -7);
       const passadoAte = addDias(inicio, -1);
-      const [proximos, passados, { cartoes, prioridades }, agua, diario, concluidos] =
+      const [proximos, passados, { cartoes, prioridades }, agua, diario, concluidos, pratos] =
         await Promise.all([
           compromissosEntre(db, inicio, fim),
           compromissosEntre(db, passadoDe, passadoAte),
@@ -2143,6 +2427,7 @@ const FERRAMENTAS: {
             .eq("coluna", "concluido")
             .gte("concluido_em", limitesDoDia(passadoDe).de)
             .lt("concluido_em", limitesDoDia(passadoAte).ate),
+          balancoPratos(db, passadoDe, passadoAte),
         ]);
       if (diario.error) throw diario.error;
       if (concluidos.error) throw concluidos.error;
@@ -2187,6 +2472,13 @@ const FERRAMENTAS: {
             ? Math.round((humores.reduce((s, x) => s + x, 0) / humores.length) * 10) / 10
             : null,
           escalas: "humor 1-5 (Péssimo, Ruim, Neutro, Bom, Ótimo)",
+          pratos_da_vida: pratos?.pratos.map((p) => ({
+            prato: p.prato,
+            tipo: p.tipo,
+            estado: ESTADO_PRATO[p.estado],
+            percentual: p.percentual,
+            dias_limpos: p.dias_limpos,
+          })),
         },
       };
     },
@@ -2215,9 +2507,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.2.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.3.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação e Rotina do Dia (roteiro fixo de horários). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":

@@ -250,9 +250,13 @@ confirmar com o dono.
 
 - Permite consultar e registrar por conversa. O login é autorizado uma vez no
   app, e o Claude segue as mesmas regras de acesso do usuário.
-- 31 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
-  Vocabulário, Livros, Hidratação, Rotina do Dia, data atual e panoramas do dia
-  e da semana. Melhorias ainda não está no conector.
+- 33 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
+  Vocabulário, Livros, Hidratação, Rotina do Dia, Pratos da Vida
+  (`pratos_balanco`, `alimentacao_registrar`), data atual e panoramas do dia e
+  da semana (este traz o balanço dos pratos). Agenda, Kanban e Prioridades
+  aceitam `prato` (pelo nome). Melhorias ainda não está no conector.
+- O balanço dos pratos repete a regra de `src/features/pratos/calculo.ts`: mudar
+  uma exige mudar a outra.
 - **De propósito, não apaga nada.** Exclusão só pelo app.
 - Publicada com `--no-verify-jwt`, porque a própria função valida o acesso.
 
