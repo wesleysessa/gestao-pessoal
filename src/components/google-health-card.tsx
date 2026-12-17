@@ -4,7 +4,6 @@ import {
   IconFootsteps,
   IconHeartbeat,
   IconMoon,
-  IconPlugConnected,
   IconRefresh,
 } from "@tabler/icons-react";
 import { useRef, useState } from "react";
@@ -20,6 +19,7 @@ import {
   useStatusGoogleHealth,
 } from "@/features/google-health/hooks";
 import { faixaSono, montarUrlAutorizacaoGoogleHealth } from "@/features/google-health/service";
+import { Anel } from "@/components/home/anel";
 import { GoogleHealthHistorico, type MetricaSaude } from "@/components/google-health-historico";
 
 function fmtMinutos(min: number): string {
@@ -28,85 +28,75 @@ function fmtMinutos(min: number): string {
   return m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
 }
 
-const TOM_TILE = {
-  teal: {
-    bg: "bg-teal-50 dark:bg-teal-950/40",
-    border: "border-teal-200 dark:border-teal-900",
-    accent: "text-teal-600 dark:text-teal-400",
-  },
-  rose: {
-    bg: "bg-rose-50 dark:bg-rose-950/40",
-    border: "border-rose-200 dark:border-rose-900",
-    accent: "text-rose-600 dark:text-rose-400",
-  },
-  violet: {
-    bg: "bg-violet-50 dark:bg-violet-950/40",
-    border: "border-violet-200 dark:border-violet-900",
-    accent: "text-violet-600 dark:text-violet-400",
-  },
+const TOM_ANEL = {
+  teal: { cor: "#EA580C" },
+  rose: { cor: "#E11D48" },
+  violet: { cor: "#7C3AED" },
 } as const;
 
 function TileMetrica({
-  icon: Icon,
   valor,
   rotulo,
   tom,
   onClick,
   comparacao,
   detalhe,
+  preenchimento,
 }: {
-  icon: AppIcon;
+  icon?: AppIcon;
   valor: string;
   rotulo: string;
   detalhe?: string | null;
-  tom: keyof typeof TOM_TILE;
+  tom: keyof typeof TOM_ANEL;
   onClick: () => void;
   comparacao: Comparacao | null;
+  /** 0–1: quanto do anel fica preenchido (comparação com a média). */
+  preenchimento: number;
 }) {
-  const cores = TOM_TILE[tom];
   return (
     <button
       type="button"
       onClick={onClick}
       title="Ver evolução"
-      className={cn(
-        "flex flex-col gap-2 rounded-xl border p-3 text-left transition hover:brightness-95",
-        cores.bg,
-        cores.border,
-      )}
+      className="flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2 text-center transition hover:bg-muted"
     >
-      <Icon className={cn("size-5", cores.accent)} stroke={2} />
-      <div>
-        <div className="text-lg font-bold leading-tight text-foreground">{valor}</div>
-        <div className="text-[11px] leading-tight text-muted-foreground">{rotulo}</div>
-        {detalhe && (
-          <div className="mt-1 text-[11px] font-semibold leading-tight text-foreground">
-            {detalhe}
-          </div>
-        )}
-      </div>
+      <Anel
+        valor={preenchimento}
+        cor={TOM_ANEL[tom].cor}
+        rotulo={`${rotulo}: ${valor}${comparacao ? `, ${comparacao.texto}` : ""}`}
+      >
+        <span className="text-[13px] font-bold text-foreground">{valor}</span>
+      </Anel>
+      <span className="text-[13px] font-semibold leading-tight text-foreground">{rotulo}</span>
+      {detalhe && (
+        <span className="text-[11px] leading-tight text-muted-foreground">{detalhe}</span>
+      )}
       {comparacao && (
-        <div className="border-t border-black/5 pt-1.5 text-[11px] leading-tight dark:border-white/10">
-          <div className="text-muted-foreground">média 30d: {comparacao.media}</div>
-          <div
-            className={cn(
-              "font-semibold",
-              comparacao.bom === null
-                ? "text-muted-foreground"
-                : comparacao.bom
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400",
-            )}
-          >
-            {comparacao.texto}
-          </div>
-        </div>
+        <span
+          className={cn(
+            "text-[12px] font-medium leading-tight",
+            comparacao.bom === null
+              ? "text-muted-foreground"
+              : comparacao.bom
+                ? "text-green-700 dark:text-green-400"
+                : "text-red-700 dark:text-red-400",
+          )}
+        >
+          {comparacao.texto}
+        </span>
       )}
     </button>
   );
 }
 
-type Comparacao = { media: string; texto: string; bom: boolean | null };
+/** Preenchimento do anel: valor ÷ média (ou média ÷ valor quando menos é melhor). */
+function preencher(comparacao: Comparacao | null, valor: number, maiorEhMelhor: boolean): number {
+  if (!comparacao || !valor) return 1;
+  const r = maiorEhMelhor ? valor / comparacao.mediaNum : comparacao.mediaNum / valor;
+  return Math.max(0, Math.min(1, r));
+}
+
+type Comparacao = { media: string; mediaNum: number; texto: string; bom: boolean | null };
 
 /**
  * Compara o valor do dia com a média dos 30 dias anteriores (o próprio dia
@@ -131,15 +121,18 @@ function comparar(
   if (diaEmAndamento) {
     return {
       media: fmt(media),
-      texto: `${Math.round((valorDia / media) * 100)}% da média até agora`,
+      mediaNum: media,
+      texto: `${Math.round((valorDia / media) * 100)}% da média`,
       bom: null,
     };
   }
   const pct = ((valorDia - media) / media) * 100;
-  if (Math.abs(pct) < 3) return { media: fmt(media), texto: "= na média", bom: null };
+  if (Math.abs(pct) < 3)
+    return { media: fmt(media), mediaNum: media, texto: "na média", bom: null };
   const acima = pct > 0;
   return {
     media: fmt(media),
+    mediaNum: media,
     texto: `${acima ? "▲" : "▼"} ${Math.abs(pct).toFixed(0)}% ${acima ? "acima" : "abaixo"}`,
     bom: acima === maiorEhMelhor,
   };
@@ -188,19 +181,29 @@ export function GoogleHealthCard() {
   if (isLoading) return null;
 
   return (
-    <Card className="mb-5">
-      <CardContent className="pt-6">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <IconPlugConnected className="size-4 text-muted-foreground" />
-          <span className="text-sm font-semibold text-foreground">Google Health</span>
-          {status?.conectado && (
-            <span className="text-xs font-medium text-green-600">conectado ✓</span>
+    <Card className="mb-4 rounded-3xl">
+      <CardContent className="pt-5">
+        <div className="mb-2 flex items-center gap-2">
+          <h2 className="text-base font-bold text-foreground">Saúde</h2>
+          {status?.conectado && status.ultima_sincronizacao && (
+            <span className="text-xs text-muted-foreground">
+              Google Health ·{" "}
+              {new Date(status.ultima_sincronizacao).toLocaleString("pt-BR", {
+                day: "2-digit",
+                month: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
           )}
           <div className="ml-auto flex items-center gap-2">
             {status?.conectado ? (
               <Button
                 variant="outline"
-                size="sm"
+                size="icon"
+                className="size-11 rounded-full"
+                aria-label={sincronizar.isPending ? "Sincronizando" : "Sincronizar agora"}
+                title="Sincronizar agora"
                 onClick={() =>
                   sincronizar.mutate(undefined, {
                     onSuccess: ({ pulseira, erroPulseira }) => {
@@ -218,8 +221,7 @@ export function GoogleHealthCard() {
                 }
                 disabled={sincronizar.isPending}
               >
-                <IconRefresh className="size-3.5" />
-                {sincronizar.isPending ? "Sincronizando…" : "Sincronizar agora"}
+                <IconRefresh className={cn("size-4", sincronizar.isPending && "animate-spin")} />
               </Button>
             ) : (
               <Button variant="outline" size="sm" onClick={conectar}>
@@ -232,18 +234,6 @@ export function GoogleHealthCard() {
         {status?.conectado === false && status.ultima_sincronizacao && (
           <p className="mb-2 text-xs text-muted-foreground">
             Sua conexão expirou — reconecte pra continuar sincronizando.
-          </p>
-        )}
-
-        {status?.conectado && status.ultima_sincronizacao && (
-          <p className="mb-2 text-xs text-muted-foreground">
-            Última sincronização:{" "}
-            {new Date(status.ultima_sincronizacao).toLocaleString("pt-BR", {
-              day: "2-digit",
-              month: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
           </p>
         )}
 
@@ -294,8 +284,19 @@ export function GoogleHealthCard() {
                 <TileMetrica
                   icon={IconFootsteps}
                   valor={hojeDados.passos.toLocaleString("pt-BR")}
-                  rotulo="passos"
+                  rotulo="Passos"
                   tom="teal"
+                  preenchimento={preencher(
+                    comparar(
+                      dados.map((d) => ({ data: d.data, valor: d.passos })),
+                      hojeDados.data,
+                      hojeDados.passos,
+                      true,
+                      (v) => String(v),
+                    ),
+                    hojeDados.passos,
+                    true,
+                  )}
                   onClick={() => setHistorico("passos")}
                   comparacao={comparar(
                     dados.map((d) => ({ data: d.data, valor: d.passos })),
@@ -310,9 +311,21 @@ export function GoogleHealthCard() {
               {hojeDados.frequencia_repouso != null && (
                 <TileMetrica
                   icon={IconHeartbeat}
-                  valor={`${hojeDados.frequencia_repouso} bpm`}
-                  rotulo="freq. de repouso"
+                  valor={String(hojeDados.frequencia_repouso)}
+                  rotulo="Repouso"
+                  detalhe="bpm"
                   tom="rose"
+                  preenchimento={preencher(
+                    comparar(
+                      dados.map((d) => ({ data: d.data, valor: d.frequencia_repouso })),
+                      hojeDados.data,
+                      hojeDados.frequencia_repouso,
+                      false,
+                      (v) => String(v),
+                    ),
+                    hojeDados.frequencia_repouso,
+                    false,
+                  )}
                   onClick={() => setHistorico("frequencia_repouso")}
                   comparacao={comparar(
                     dados.map((d) => ({ data: d.data, valor: d.frequencia_repouso })),
@@ -327,12 +340,23 @@ export function GoogleHealthCard() {
                 <TileMetrica
                   icon={IconMoon}
                   valor={fmtMinutos(hojeDados.sono_minutos)}
-                  rotulo="de sono"
+                  rotulo="Sono"
                   detalhe={(() => {
                     const faixa = faixaSono(hojeDados.sono_inicio, hojeDados.sono_fim);
-                    return faixa ? `🌙 ${faixa}` : null;
+                    return faixa ?? null;
                   })()}
                   tom="violet"
+                  preenchimento={preencher(
+                    comparar(
+                      dados.map((d) => ({ data: d.data, valor: d.sono_minutos })),
+                      hojeDados.data,
+                      hojeDados.sono_minutos,
+                      true,
+                      (v) => String(v),
+                    ),
+                    hojeDados.sono_minutos,
+                    true,
+                  )}
                   onClick={() => setHistorico("sono_minutos")}
                   comparacao={comparar(
                     dados.map((d) => ({ data: d.data, valor: d.sono_minutos })),
@@ -344,8 +368,8 @@ export function GoogleHealthCard() {
                 />
               )}
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              ‹ › ou deslize pra ver outros dias · toque num quadro pra ver a evolução
+            <p className="mt-1 text-center text-[11px] text-muted-foreground">
+              Deslize pra ver outros dias · toque num anel pra ver a evolução
             </p>
           </div>
         )}

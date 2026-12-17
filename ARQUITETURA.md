@@ -33,10 +33,15 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 
 ### Início (`/`)
 
-- Cartões dos módulos principais, que podem ser reordenados. A ordem fica salva.
-- ✓ ou ○ nos módulos que contam para a Chama Acesa.
-- Cartão do Google Health, Frase do Dia, Aprendizado/Curiosidade (vem do Diário)
-  e destaque da Linha do Tempo.
+- Painel do dia (`src/components/home/`), de cima para baixo: saudação e data;
+  **Meu dia** (anel com o % da Rotina, uma barrinha por item e os lembretes
+  "pendente" e "a seguir"; toca e abre `/rotinas`); **Saúde** (Google Health
+  em anéis: passos e sono contra a média de 30 dias, repouso ao contrário);
+  **Agenda de hoje**; **Urgentes** (prioridades vermelhas, some se não houver);
+  quadros de Água (com "+250 ml"), Diário, Kanban e Livros; atalho do
+  Vocabulário; depois Frase do Dia, Aprendizado/Curiosidade e Linha do Tempo.
+- A reordenação dos cartões saiu da tela; a tabela `modulos_home` e
+  `features/home-layout` ficaram sem uso.
 - No topo: academia, hidratação do dia, cristais e chama.
 - No menu, 📌 fixa até 5 itens no rodapé. Essa escolha fica só no aparelho.
 

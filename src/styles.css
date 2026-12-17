@@ -84,7 +84,6 @@
   --color-success-foreground: var(--color-on-navy);
   --color-warning: #f59e0b;
   --color-warning-foreground: var(--color-on-navy);
-  --color-border: var(--color-border);
   --color-input: var(--color-surface);
   --color-ring: var(--color-navy);
   --color-ring-offset-background: var(--color-page);
@@ -172,7 +171,6 @@
   --color-success-foreground: var(--color-on-navy);
   --color-warning: #f59e0b;
   --color-warning-foreground: var(--color-on-navy);
-  --color-border: var(--color-border);
   --color-input: var(--color-surface);
   --color-ring: var(--color-navy);
   --color-ring-offset-background: var(--color-page);
