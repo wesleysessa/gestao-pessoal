@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - uses: supabase/setup-cli@v1
         with:
@@ -37,16 +37,18 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.todas }}" = "true" ]; then
             FUNCOES=$(ls supabase/functions)
           else
-            FUNCOES=$(git diff --name-only HEAD~1 HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
+            ANTES="${{ github.event.before }}"
+            git cat-file -e "$ANTES" 2>/dev/null || ANTES=HEAD~1
+            FUNCOES=$(git diff --name-only "$ANTES" HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
           fi
 
           for f in $FUNCOES; do
             [ -d "supabase/functions/$f" ] || continue
             if echo " $SEM_JWT " | grep -q " $f "; then
               echo "Publicando $f (sem verificação de login)"
-              supabase functions deploy "$f" --project-ref "$PROJETO" --no-verify-jwt
+              supabase functions deploy "$f" --project-ref "$PROJETO" --no-verify-jwt --yes
             else
               echo "Publicando $f"
-              supabase functions deploy "$f" --project-ref "$PROJETO"
+              supabase functions deploy "$f" --project-ref "$PROJETO" --yes
             fi
           done
