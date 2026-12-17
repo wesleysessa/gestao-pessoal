@@ -236,6 +236,7 @@ export type Database = {
         Row: {
           skills: string[];
           sono_limite: string | null;
+          acordar_limite: string | null;
           prato_id: string | null;
           id: string;
           user_id: string;
@@ -256,6 +257,7 @@ export type Database = {
         Insert: {
           skills?: string[];
           sono_limite?: string | null;
+          acordar_limite?: string | null;
           prato_id?: string | null;
           id?: string;
           user_id?: string;
@@ -276,6 +278,7 @@ export type Database = {
         Update: {
           skills?: string[];
           sono_limite?: string | null;
+          acordar_limite?: string | null;
           prato_id?: string | null;
           id?: string;
           user_id?: string;

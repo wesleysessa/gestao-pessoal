@@ -33,7 +33,8 @@ export function useTrocarCodigoPorTokenGoogleHealth() {
 }
 
 /**
- * Sincroniza e, em seguida, marca na Rotina do Dia o item ligado à pulseira.
+ * Sincroniza e, em seguida, marca na Rotina do Dia os itens ligados à pulseira
+ * (deitar e acordar).
  * Se a marcação falhar, a sincronização continua valendo (só avisa).
  */
 export function useSincronizarGoogleHealth() {
@@ -41,7 +42,7 @@ export function useSincronizarGoogleHealth() {
   return useMutation({
     mutationFn: async () => {
       const resultado = await sincronizarGoogleHealth();
-      let pulseira: Awaited<ReturnType<typeof marcarRotinaPelaPulseira>> = null;
+      let pulseira: Awaited<ReturnType<typeof marcarRotinaPelaPulseira>> = [];
       let erroPulseira: string | null = null;
       try {
         pulseira = await marcarRotinaPelaPulseira();

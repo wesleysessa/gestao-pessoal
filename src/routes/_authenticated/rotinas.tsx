@@ -341,6 +341,11 @@ function RotinaDoDia() {
                     🌙 Marcado pela pulseira (até {fmtHorario(item.sono_limite)})
                   </p>
                 )}
+                {editando && item.acordar_limite && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    ☀️ Marcado pela pulseira ao acordar (até {fmtHorario(item.acordar_limite)})
+                  </p>
+                )}
               </button>
               {editando ? (
                 <button
@@ -659,6 +664,8 @@ function DialogItem({
   const [pelaPulseira, setPelaPulseira] = useState(!!item?.sono_limite);
   const [skills, setSkills] = useState<string[]>(item?.skills ?? []);
   const [sonoLimite, setSonoLimite] = useState(item?.sono_limite?.slice(0, 5) ?? "22:30");
+  const [pelaPulseiraAcordar, setPelaPulseiraAcordar] = useState(!!item?.acordar_limite);
+  const [acordarLimite, setAcordarLimite] = useState(item?.acordar_limite?.slice(0, 5) ?? "04:45");
 
   function salvar() {
     if (!titulo.trim()) return;
@@ -680,6 +687,7 @@ function DialogItem({
           destaque,
           prato_id: pratoId,
           sono_limite: pelaPulseira && sonoLimite ? sonoLimite : null,
+          acordar_limite: pelaPulseiraAcordar && acordarLimite ? acordarLimite : null,
           skills,
           ...(item ? {} : { ordem: proximaOrdem }),
         },
@@ -840,6 +848,32 @@ function DialogItem({
             <p className="text-[11px] text-muted-foreground">
               Ao sincronizar o Google Health, dias sem marcação viram “Cumpri” se pegou no sono até
               esse horário, ou “Não cumpri” se foi depois. Só um item pode ficar ligado: ligar aqui
+              desliga o outro.
+            </p>
+          </div>
+          <div className="space-y-1 rounded-lg border border-border p-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="it-pulseira-acordar">Marcar pelo despertar da pulseira</Label>
+              <Switch
+                id="it-pulseira-acordar"
+                checked={pelaPulseiraAcordar}
+                onCheckedChange={setPelaPulseiraAcordar}
+              />
+            </div>
+            {pelaPulseiraAcordar && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">até</span>
+                <Input
+                  type="time"
+                  className="w-28"
+                  value={acordarLimite}
+                  onChange={(e) => setAcordarLimite(e.target.value)}
+                />
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Ao sincronizar o Google Health, dias sem marcação viram “Cumpri” se acordou até esse
+              horário, ou “Não cumpri” se foi depois. Só um item pode ficar ligado: ligar aqui
               desliga o outro.
             </p>
           </div>

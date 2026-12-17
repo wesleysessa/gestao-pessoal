@@ -5,6 +5,7 @@ export const MODELO_ROTINA: Omit<NovoItemRotina, "ordem">[] = [
   {
     horario: "04:15",
     titulo: "Acordar e atividade física",
+    acordar_limite: "04:45",
     categoria: "Corpo",
     cor: "verde",
     descricao: "Cuidar do físico e da alimentação.",

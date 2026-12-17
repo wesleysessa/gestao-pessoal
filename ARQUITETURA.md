@@ -62,7 +62,8 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   corrigir). Não aparece em "Não cumpri" nem sem marcação. Origem da hora:
   toque rápido hoje = agora; dia passado = pergunta; diálogo "Cumpri"/"Cumpri,
   mas diferente" = campo "Feito às"; Claude = hora da marcação ou a informada
-  (`feito_as`); Diário = vazio; pulseira = hora em que pegou no sono.
+  (`feito_as`); Diário = vazio; pulseira = hora em que pegou no sono (deitar)
+  ou em que acordou (acordar).
 - `/rotinas?data=AAAA-MM-DD` abre o Meu dia naquela data.
 - Mostra o que ficou fora do plano na semana.
 - "Excluir" um item **arquiva**: o histórico dos dias passados continua.
@@ -81,6 +82,11 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   que deitou. Não marca antes da criação do item nem em dia em que ele não vale,
   e nunca sobrescreve. Feito no navegador, pelo fuso do celular
   (`marcarRotinaPelaPulseira`).
+- **Acordar pela pulseira:** do mesmo jeito, um único item pode ficar ligado ao
+  despertar (`rotina_itens.acordar_limite`; vem ligado no "Acordar e atividade
+  física", limite 4h45). Usa `sono_fim` no fuso do celular: o dia é o dia em que
+  acordou; até o limite = **Cumpri**, depois = **Não cumpri**, com o horário
+  anotado. Mesmas regras: só dias sem marcação, nunca sobrescreve.
 
 ### Pratos da Vida (`/pratos`)
 
@@ -303,7 +309,7 @@ confirmar com o dono.
 - Sono: além dos minutos, guarda `sono_inicio` (menor início) e `sono_fim` (maior
   fim) dos trechos do dia; o cartão mostra "🌙 22h14 → 4h40". O dia gravado é o
   dia em que acordou, calculado em UTC; a Rotina não usa esse dia, e sim
-  `sono_inicio` no fuso do celular.
+  `sono_inicio` (deitar) e `sono_fim` (acordar) no fuso do celular.
 - `google-health-sync` é publicada do jeito normal (exige login).
 - Funções: `google-health-oauth-callback` e `google-health-sync`.
 

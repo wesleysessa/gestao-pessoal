@@ -205,12 +205,13 @@ export function GoogleHealthCard() {
                   sincronizar.mutate(undefined, {
                     onSuccess: ({ pulseira, erroPulseira }) => {
                       if (erroPulseira) toast.error(`Rotina pela pulseira: ${erroPulseira}`);
-                      else if (pulseira?.marcados)
-                        toast.success(
-                          `${pulseira.titulo}: ${pulseira.marcados} ${
-                            pulseira.marcados === 1 ? "dia marcado" : "dias marcados"
-                          } pela pulseira`,
-                        );
+                      else
+                        for (const p of pulseira.filter((p) => p.marcados))
+                          toast.success(
+                            `${p.titulo}: ${p.marcados} ${
+                              p.marcados === 1 ? "dia marcado" : "dias marcados"
+                            } pela pulseira`,
+                          );
                     },
                     onError: (e: Error) => toast.error(e.message),
                   })

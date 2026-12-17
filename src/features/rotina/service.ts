@@ -17,12 +17,14 @@ export async function listItensRotina() {
 }
 
 export async function salvarItemRotina(id: string | null, input: NovoItemRotina) {
-  // Só um item pode ficar ligado à pulseira: liga este, desliga os outros.
-  if (input.sono_limite) {
+  // Só um item pode ficar ligado ao deitar e um ao acordar: liga este,
+  // desliga os outros.
+  for (const coluna of ["sono_limite", "acordar_limite"] as const) {
+    if (!input[coluna]) continue;
     let q = supabase
       .from("rotina_itens")
-      .update({ sono_limite: null })
-      .not("sono_limite", "is", null);
+      .update(coluna === "sono_limite" ? { sono_limite: null } : { acordar_limite: null })
+      .not(coluna, "is", null);
     if (id) q = q.neq("id", id);
     const { error: e0 } = await q;
     if (e0) throw e0;
@@ -123,55 +125,89 @@ export async function marcarRotinaPeloDiario(itens: ItemRotina[], data: string, 
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+type MarcacaoPulseira = { titulo: string; marcados: number };
+type DiaPulseira = { hhmm: string; status: string; texto: string };
+
 /**
- * Marca o item ligado à pulseira (ex.: "Deitar até 22h") com o horário em que
- * pegou no sono, só nos dias sem marcação (nunca sobrescreve). A noite é do
- * dia em que deitou: começou entre 0h e 12h → dia anterior, e conta como
- * depois do limite. Usa o fuso do celular.
+ * Marca os itens ligados à pulseira, só nos dias sem marcação (nunca
+ * sobrescreve). Usa o fuso do celular.
+ * - Deitar (`sono_limite`): horário em que pegou no sono. A noite é do dia em
+ *   que deitou: começou entre 0h e 12h → dia anterior, e conta como depois do
+ *   limite.
+ * - Acordar (`acordar_limite`): horário em que acordou (`sono_fim`), no dia em
+ *   que acordou.
+ * Devolve um resultado por item ligado.
  */
-export async function marcarRotinaPelaPulseira(): Promise<{
-  titulo: string;
-  marcados: number;
-} | null> {
-  const { data: item, error: e1 } = await supabase
+export async function marcarRotinaPelaPulseira(): Promise<MarcacaoPulseira[]> {
+  const { data: itens, error: e1 } = await supabase
     .from("rotina_itens")
-    .select("id, titulo, dias_semana, sono_limite, created_at")
+    .select("id, titulo, dias_semana, sono_limite, acordar_limite, created_at")
     .eq("ativo", true)
-    .not("sono_limite", "is", null)
-    .maybeSingle();
+    .or("sono_limite.not.is.null,acordar_limite.not.is.null");
   if (e1) throw e1;
-  if (!item?.sono_limite) return null;
+  if (!itens?.length) return [];
   const { data: noites, error: e2 } = await supabase
     .from("google_health_dados")
-    .select("sono_inicio")
-    .not("sono_inicio", "is", null)
+    .select("sono_inicio, sono_fim")
     .gte("data", addDias(hoje(), -7));
   if (e2) throw e2;
 
-  const criadoEm = dataLocalDe(item.created_at);
-  const limite = item.sono_limite.slice(0, 5);
-  const porNoite = new Map<string, { hhmm: string; status: string; texto: string }>();
-  for (const n of noites ?? []) {
-    const inicio = new Date(n.sono_inicio!);
-    const h = inicio.getHours();
-    const noite = h < 12 ? addDias(dataLocalDe(inicio), -1) : dataLocalDe(inicio);
-    if (noite < criadoEm) continue;
-    if (item.dias_semana?.length && !item.dias_semana.includes(diaDaSemana(noite))) continue;
-    const hhmm = `${pad(h)}:${pad(inicio.getMinutes())}`;
-    const cumpriu = h >= 12 && hhmm <= limite;
-    porNoite.set(noite, {
-      hhmm,
-      status: cumpriu ? "feito" : "nao_feito",
-      texto: `Pulseira: dormiu às ${h}h${pad(inicio.getMinutes())}`,
-    });
-  }
-  if (porNoite.size === 0) return { titulo: item.titulo, marcados: 0 };
+  const resultados: MarcacaoPulseira[] = [];
+  for (const item of itens) {
+    const criadoEm = dataLocalDe(item.created_at);
+    const vale = (dia: string) =>
+      dia >= criadoEm && (!item.dias_semana?.length || item.dias_semana.includes(diaDaSemana(dia)));
 
+    if (item.sono_limite) {
+      const limite = item.sono_limite.slice(0, 5);
+      const porNoite = new Map<string, DiaPulseira>();
+      for (const n of noites ?? []) {
+        if (!n.sono_inicio) continue;
+        const inicio = new Date(n.sono_inicio);
+        const h = inicio.getHours();
+        const noite = h < 12 ? addDias(dataLocalDe(inicio), -1) : dataLocalDe(inicio);
+        if (!vale(noite)) continue;
+        const hhmm = `${pad(h)}:${pad(inicio.getMinutes())}`;
+        const cumpriu = h >= 12 && hhmm <= limite;
+        porNoite.set(noite, {
+          hhmm,
+          status: cumpriu ? "feito" : "nao_feito",
+          texto: `Pulseira: dormiu às ${h}h${pad(inicio.getMinutes())}`,
+        });
+      }
+      resultados.push({ titulo: item.titulo, marcados: await gravarPulseira(item.id, porNoite) });
+    }
+
+    if (item.acordar_limite) {
+      const limite = item.acordar_limite.slice(0, 5);
+      const porDia = new Map<string, DiaPulseira>();
+      for (const n of noites ?? []) {
+        if (!n.sono_fim) continue;
+        const fim = new Date(n.sono_fim);
+        const dia = dataLocalDe(fim);
+        if (!vale(dia)) continue;
+        const h = fim.getHours();
+        const hhmm = `${pad(h)}:${pad(fim.getMinutes())}`;
+        porDia.set(dia, {
+          hhmm,
+          status: hhmm <= limite ? "feito" : "nao_feito",
+          texto: `Pulseira: acordou às ${h}h${pad(fim.getMinutes())}`,
+        });
+      }
+      resultados.push({ titulo: item.titulo, marcados: await gravarPulseira(item.id, porDia) });
+    }
+  }
+  return resultados;
+}
+
+/** Grava as marcações da pulseira de um item; devolve quantos dias marcou. */
+async function gravarPulseira(itemId: string, porDia: Map<string, DiaPulseira>) {
+  if (porDia.size === 0) return 0;
   const { data: criados, error: e3 } = await supabase
     .from("rotina_registros")
     .upsert(
-      [...porNoite].map(([data, { hhmm, status, texto }]) => ({
-        item_id: item.id,
+      [...porDia].map(([data, { hhmm, status, texto }]) => ({
+        item_id: itemId,
         data,
         status,
         o_que_houve: status === "feito" ? texto : null,
@@ -183,5 +219,5 @@ export async function marcarRotinaPelaPulseira(): Promise<{
     )
     .select("id");
   if (e3) throw e3;
-  return { titulo: item.titulo, marcados: criados?.length ?? 0 };
+  return criados?.length ?? 0;
 }
