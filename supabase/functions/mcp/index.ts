@@ -323,11 +323,28 @@ const SKILLS_ROTINA_LABEL: Record<string, string> = {
 
 // ---------------------------------------------------------------- tempo nas skills
 
-/** Sessão esquecida aberta conta no máximo isso (o fim vira início + teto). */
-const TETO_SESSAO_MIN = 90;
+/**
+ * Teto de cada skill, em minutos: uma sessão esquecida aberta (o usuário fechou
+ * o app sem se despedir, comum por voz) conta no máximo isso. Fica um pouco
+ * acima do tempo planejado na Rotina do Dia, para o erro ser pequeno.
+ */
+const TETO_SKILL_MIN: Record<string, number> = {
+  noticias: 15,
+  ingles: 45,
+  comunicacao: 20,
+  ancord: 45,
+  livros: 45,
+  espiritismo: 45,
+  reflexao: 20,
+};
+const TETO_PADRAO_MIN = 45;
 
-function fimLimitado(inicio: string, agora = new Date()): string {
-  const teto = new Date(new Date(inicio).getTime() + TETO_SESSAO_MIN * 60_000);
+function tetoSkill(skill: string): number {
+  return TETO_SKILL_MIN[skill] ?? TETO_PADRAO_MIN;
+}
+
+function fimLimitado(inicio: string, skill: string, agora = new Date()): string {
+  const teto = new Date(new Date(inicio).getTime() + tetoSkill(skill) * 60_000);
   return (agora < teto ? agora : teto).toISOString();
 }
 
@@ -335,20 +352,45 @@ function minutosEntre(inicio: string, fim: string): number {
   return Math.max(0, Math.round((Date.parse(fim) - Date.parse(inicio)) / 60_000));
 }
 
-/** Fecha as sessões abertas (de uma skill ou de todas). Devolve as fechadas. */
-async function fecharSessoesSkill(db: SupabaseClient, skill?: string) {
+/**
+ * Fecha as sessões abertas (de uma skill ou de todas). Devolve as fechadas.
+ * Com `minutos` (duração real dita pelo usuário), o fim vira início + minutos.
+ * Se nada estiver aberto e vierem skill e minutos, corrige a última sessão
+ * daquela skill de hoje.
+ */
+async function fecharSessoesSkill(db: SupabaseClient, skill?: string, minutos?: number) {
+  const fimDe = (s: { skill: string; inicio: string }) =>
+    minutos !== undefined
+      ? new Date(Date.parse(s.inicio) + minutos * 60_000).toISOString()
+      : fimLimitado(s.inicio, s.skill);
   let q = db.from("skill_sessoes").select("id, skill, inicio").is("fim", null);
   if (skill) q = q.eq("skill", skill);
   const { data: abertas, error } = await q;
   if (error) throw error;
+  let alvo = abertas ?? [];
+  let corrigida = false;
+  if (alvo.length === 0 && skill && minutos !== undefined) {
+    const { data: ultima, error: e1 } = await db
+      .from("skill_sessoes")
+      .select("id, skill, inicio")
+      .eq("skill", skill)
+      .order("inicio", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (e1) throw e1;
+    if (ultima && diaLocal(ultima.inicio) === hoje()) {
+      alvo = [ultima];
+      corrigida = true;
+    }
+  }
   const fechadas: { skill: string; inicio: string; fim: string; minutos: number }[] = [];
-  for (const s of abertas ?? []) {
-    const fim = fimLimitado(s.inicio);
+  for (const s of alvo) {
+    const fim = fimDe(s);
     const { error: e2 } = await db.from("skill_sessoes").update({ fim }).eq("id", s.id);
     if (e2) throw e2;
     fechadas.push({ skill: s.skill, inicio: s.inicio, fim, minutos: minutosEntre(s.inicio, fim) });
   }
-  return fechadas;
+  return { fechadas, corrigida };
 }
 
 /**
@@ -366,17 +408,17 @@ async function abrirSessaoSkill(db: SupabaseClient, skill: string) {
     .limit(1)
     .maybeSingle();
   if (error) throw error;
-  const recente = aberta && Date.now() - Date.parse(aberta.inicio) < TETO_SESSAO_MIN * 60_000;
+  const recente = aberta && Date.now() - Date.parse(aberta.inicio) < tetoSkill(skill) * 60_000;
   const { data: outras, error: e1 } = await db
     .from("skill_sessoes")
-    .select("id, inicio")
+    .select("id, skill, inicio")
     .is("fim", null)
     .neq("id", recente ? aberta!.id : "00000000-0000-0000-0000-000000000000");
   if (e1) throw e1;
   for (const s of outras ?? []) {
     const { error: e2 } = await db
       .from("skill_sessoes")
-      .update({ fim: fimLimitado(s.inicio) })
+      .update({ fim: fimLimitado(s.inicio, s.skill) })
       .eq("id", s.id);
     if (e2) throw e2;
   }
@@ -2460,17 +2502,33 @@ const FERRAMENTAS: {
     name: "skill_encerrar",
     title: "Encerrar o tempo da skill",
     description:
-      "Chame quando uma skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) TERMINAR: o usuário se despede, diz que acabou, agradece encerrando ou muda para um assunto que não é da skill. Fecha a contagem de tempo aberta por rotina_marcar_pela_skill. Sem 'skill', fecha qualquer uma aberta. Não precisa avisar o usuário, a não ser que ele pergunte do tempo.",
+      "Chame quando uma skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) TERMINAR: o usuário se despede, diz que acabou, agradece encerrando ou muda para um assunto que não é da skill. Fecha a contagem de tempo aberta por rotina_marcar_pela_skill. Sem 'skill', fecha qualquer uma aberta. Se o usuário disser quanto durou de verdade ('durou uns 10 minutos'), passe 'minutos': o fim vira início + minutos; se a sessão de hoje dessa skill já estiver fechada, ela é corrigida. Não precisa avisar o usuário, a não ser que ele pergunte do tempo.",
     inputSchema: {
       type: "object",
-      properties: { skill: { type: "string", enum: [...SKILLS_ROTINA] } },
+      properties: {
+        skill: { type: "string", enum: [...SKILLS_ROTINA] },
+        minutos: {
+          type: "integer",
+          minimum: 1,
+          maximum: 240,
+          description:
+            "Duração real, se o usuário disser. Sem isso: até agora (respeitando o teto da skill).",
+        },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (a, { db }) => {
       const skill = a.skill ? umDe(a.skill, "skill", SKILLS_ROTINA) : undefined;
-      const fechadas = await fecharSessoesSkill(db, skill);
+      let minutos: number | undefined;
+      if (a.minutos !== undefined && a.minutos !== null) {
+        minutos = Number(a.minutos);
+        if (!Number.isInteger(minutos) || minutos < 1 || minutos > 240)
+          throw new Erro('"minutos" precisa ser um número inteiro entre 1 e 240.');
+      }
+      const { fechadas, corrigida } = await fecharSessoesSkill(db, skill, minutos);
       return {
+        corrigida: corrigida || undefined,
         encerradas: fechadas.map((s) => ({
           skill: SKILLS_ROTINA_LABEL[s.skill] ?? s.skill,
           inicio: horaLocal(s.inicio),
@@ -2485,7 +2543,7 @@ const FERRAMENTAS: {
   {
     name: "skills_tempo_consultar",
     title: "Tempo em cada skill",
-    description: `Quanto tempo o usuário passou em cada skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) num período: total, por skill e por dia, com cada sessão. Use para 'quanto tempo gastei no inglês esta semana', 'tempo de cada skill hoje'. Sessão ainda aberta conta até agora; esquecida aberta conta no máximo ${TETO_SESSAO_MIN} min.`,
+    description: `Quanto tempo o usuário passou em cada skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) num período: total, por skill e por dia, com cada sessão. Use para 'quanto tempo gastei no inglês esta semana', 'tempo de cada skill hoje'. Sessão ainda aberta conta até agora; esquecida aberta conta no máximo o teto da skill (Notícias 15 min, Comunicação e Reflexão 20, as outras 45). Se o usuário disser que uma sessão durou outro tempo, corrija com skill_encerrar + minutos.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -2512,7 +2570,7 @@ const FERRAMENTAS: {
       if (error) throw error;
       const sessoes = (linhas ?? [])
         .map((s) => {
-          const fim = s.fim ?? fimLimitado(s.inicio);
+          const fim = s.fim ?? fimLimitado(s.inicio, s.skill);
           return {
             dia: diaLocal(s.inicio),
             skill: SKILLS_ROTINA_LABEL[s.skill] ?? s.skill,

@@ -299,9 +299,12 @@ confirmar com o dono.
   da semana (este traz o balanço dos pratos). Agenda, Kanban e Prioridades
   aceitam `prato` (pelo nome). Melhorias ainda não está no conector.
 - **Tempo nas skills** (tabela `skill_sessoes`): `rotina_marcar_pela_skill`
-  abre uma sessão (fecha a anterior; chamada repetida da mesma skill em menos de
-  90 min reaproveita a aberta) e `skill_encerrar` fecha. Sessão esquecida
-  aberta conta no máximo 90 min. Se a tabela falhar, a marcação da rotina segue.
+  abre uma sessão (fecha a anterior; chamada repetida da mesma skill dentro do
+  teto reaproveita a aberta) e `skill_encerrar` fecha. Sessão esquecida aberta
+  conta no máximo o teto da skill (`TETO_SKILL_MIN`: Notícias 15 min,
+  Comunicação e Reflexão 20, as outras 45). `skill_encerrar` aceita `minutos`
+  (duração real dita pelo usuário) e, se a sessão de hoje já estiver fechada,
+  corrige a última. Se a tabela falhar, a marcação da rotina segue.
 - O balanço dos pratos repete a regra de `src/features/pratos/calculo.ts`: mudar
   uma exige mudar a outra.
 - **De propósito, não apaga nada.** Exclusão só pelo app.
