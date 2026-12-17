@@ -35,7 +35,10 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 
 - Painel do dia (`src/components/home/`), de cima para baixo: saudação e data;
   **Meu dia** (anel com o % da Rotina, uma barrinha por item e os lembretes
-  "pendente" e "a seguir"; toca e abre `/rotinas`); **Saúde** (Google Health
+  "pendente" e "a seguir"; "Ver a rotina toda" abre a lista do dia para
+  marcar ali mesmo, com o mesmo toque rápido da Rotina: vazio → cumpri com a
+  hora atual, cumpri → vazio, "diferente"/"não cumpri" abrem `/rotinas`; aberto
+  ou fechado fica lembrado no aparelho); **Saúde** (Google Health
   em anéis: passos e sono contra a média de 30 dias, repouso ao contrário);
   **Agenda de hoje**; **Urgentes** (prioridades vermelhas, some se não houver);
   quadros de Água (com "+250 ml"), Diário, Kanban e Livros; atalho do
