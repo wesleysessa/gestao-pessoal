@@ -1285,7 +1285,7 @@ const FERRAMENTAS: {
     name: "diario_consultar",
     title: "Ler o diário",
     description:
-      "Lista entradas do Diário num intervalo (padrão: últimos 7 dias), opcionalmente filtrando por um trecho de texto.",
+      "Lista entradas do Diário num intervalo (padrão: últimos 7 dias), opcionalmente filtrando por um trecho de texto. Traz também a alimentação de cada dia (álcool e doce), que no app fica dentro do Diário.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1315,11 +1315,25 @@ const FERRAMENTAS: {
           !busca ||
           [e.titulo, e.texto, e.aprendizado].some((c) => c?.toLowerCase().includes(busca)),
       );
+      // Alimentação (álcool/doce) fica em outra tabela, mas aparece no Diário.
+      const { data: comida, error: e2 } = await db
+        .from("alimentacao_dias")
+        .select("data, alcool, doce")
+        .gte("data", de)
+        .lte("data", ate)
+        .order("data", { ascending: true });
+      if (e2) throw e2;
       return {
         de,
         ate,
-        escalas: "humor 1-5 (Péssimo, Ruim, Neutro, Bom, Ótimo); energia 1-5; nota 1-5 estrelas",
+        escalas:
+          "humor 1-5 (Péssimo, Ruim, Neutro, Bom, Ótimo); energia 1-5; nota 1-5 estrelas; álcool nao/moderado/abusei; doce nao/uma (em uma refeição)/ambas",
         entradas: entradas.map(({ id, ...e }) => ({ entrada_id: id, ...e })),
+        alimentacao: (comida ?? []).map((c) => ({
+          ...c,
+          dia_limpo: c.alcool && c.doce ? diaLimpo(c) : "falta responder",
+        })),
+        sem_alimentacao: comida?.length ? undefined : "Nenhum dia com álcool/doce registrado.",
       };
     },
   },
