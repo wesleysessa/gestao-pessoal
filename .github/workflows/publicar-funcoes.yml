@@ -9,6 +9,10 @@ on:
     paths: ["supabase/functions/**"]
   workflow_dispatch:
     inputs:
+      funcao:
+        description: "Nome da função a publicar (vazio = as que mudaram no último envio)"
+        type: string
+        default: ""
       todas:
         description: "Publicar todas as funções"
         type: boolean
@@ -36,6 +40,8 @@ jobs:
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.todas }}" = "true" ]; then
             FUNCOES=$(ls supabase/functions)
+          elif [ -n "${{ inputs.funcao }}" ]; then
+            FUNCOES="${{ inputs.funcao }}"
           else
             ANTES="${{ github.event.before }}"
             git cat-file -e "$ANTES" 2>/dev/null || ANTES=HEAD~1
