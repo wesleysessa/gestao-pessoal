@@ -354,7 +354,7 @@ confirmar com o dono.
   funções que mudaram a cada envio para a `main`, respeitando o
   `--no-verify-jwt` de `mcp`, `receber-conclusao-ht` e `criar-evento-ht`.
   Precisa do segredo `SUPABASE_ACCESS_TOKEN` no GitHub. Dá para rodar à mão em
-  Actions → "Publicar funções no Supabase" (opção "todas").
+  Actions → "Publicar funções no Supabase" (uma função pelo nome, ou "todas").
 - **Banco:** não há automação. Enviar para o GitHub **não** aplica migrations;
   rodar o SQL no SQL Editor do Supabase.
 
