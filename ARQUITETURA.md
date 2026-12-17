@@ -291,12 +291,17 @@ confirmar com o dono.
 
 - Permite consultar e registrar por conversa. O login é autorizado uma vez no
   app, e o Claude segue as mesmas regras de acesso do usuário.
-- 34 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
+- 36 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
   Vocabulário, Livros, Hidratação, Rotina do Dia (inclui
-  `rotina_marcar_pela_skill`, chamada no começo das skills), Pratos da Vida
+  `rotina_marcar_pela_skill`, chamada no começo das skills), tempo nas skills
+  (`skill_encerrar`, `skills_tempo_consultar`), Pratos da Vida
   (`pratos_balanco`, `alimentacao_registrar`), data atual e panoramas do dia e
   da semana (este traz o balanço dos pratos). Agenda, Kanban e Prioridades
   aceitam `prato` (pelo nome). Melhorias ainda não está no conector.
+- **Tempo nas skills** (tabela `skill_sessoes`): `rotina_marcar_pela_skill`
+  abre uma sessão (fecha a anterior; chamada repetida da mesma skill em menos de
+  90 min reaproveita a aberta) e `skill_encerrar` fecha. Sessão esquecida
+  aberta conta no máximo 90 min. Se a tabela falhar, a marcação da rotina segue.
 - O balanço dos pratos repete a regra de `src/features/pratos/calculo.ts`: mudar
   uma exige mudar a outra.
 - **De propósito, não apaga nada.** Exclusão só pelo app.
@@ -343,10 +348,15 @@ confirmar com o dono.
 | ------------------------------- | ------------------------------------------------------------ |
 | Telas (`src/`, `public/`)       | Enviar para a `main` no GitHub. A Cloudflare monta e publica |
 | Banco (`supabase/migrations/`)  | Aplicar no Supabase, à parte                                 |
-| Funções (`supabase/functions/`) | Publicar no Supabase, uma a uma                              |
+| Funções (`supabase/functions/`) | Automático: enviar para a `main` (GitHub Action)             |
 
-Não há no repositório automação que publique banco ou funções. Enviar para o
-GitHub **não** os atualiza.
+- **Funções:** `.github/workflows/publicar-funcoes.yml` publica no Supabase as
+  funções que mudaram a cada envio para a `main`, respeitando o
+  `--no-verify-jwt` de `mcp`, `receber-conclusao-ht` e `criar-evento-ht`.
+  Precisa do segredo `SUPABASE_ACCESS_TOKEN` no GitHub. Dá para rodar à mão em
+  Actions → "Publicar funções no Supabase" (opção "todas").
+- **Banco:** não há automação. Enviar para o GitHub **não** aplica migrations;
+  rodar o SQL no SQL Editor do Supabase.
 
 Quando uma tela depende de mudança no banco, aplicar **primeiro o banco** e
 depois enviar a tela.

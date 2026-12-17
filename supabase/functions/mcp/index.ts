@@ -311,6 +311,80 @@ const SKILLS_ROTINA = [
   "espiritismo",
   "reflexao",
 ] as const;
+const SKILLS_ROTINA_LABEL: Record<string, string> = {
+  noticias: "Notícias",
+  ingles: "Inglês",
+  comunicacao: "Comunicação",
+  ancord: "Ancord",
+  livros: "Livros",
+  espiritismo: "Espiritismo",
+  reflexao: "Reflexão",
+};
+
+// ---------------------------------------------------------------- tempo nas skills
+
+/** Sessão esquecida aberta conta no máximo isso (o fim vira início + teto). */
+const TETO_SESSAO_MIN = 90;
+
+function fimLimitado(inicio: string, agora = new Date()): string {
+  const teto = new Date(new Date(inicio).getTime() + TETO_SESSAO_MIN * 60_000);
+  return (agora < teto ? agora : teto).toISOString();
+}
+
+function minutosEntre(inicio: string, fim: string): number {
+  return Math.max(0, Math.round((Date.parse(fim) - Date.parse(inicio)) / 60_000));
+}
+
+/** Fecha as sessões abertas (de uma skill ou de todas). Devolve as fechadas. */
+async function fecharSessoesSkill(db: SupabaseClient, skill?: string) {
+  let q = db.from("skill_sessoes").select("id, skill, inicio").is("fim", null);
+  if (skill) q = q.eq("skill", skill);
+  const { data: abertas, error } = await q;
+  if (error) throw error;
+  const fechadas: { skill: string; inicio: string; fim: string; minutos: number }[] = [];
+  for (const s of abertas ?? []) {
+    const fim = fimLimitado(s.inicio);
+    const { error: e2 } = await db.from("skill_sessoes").update({ fim }).eq("id", s.id);
+    if (e2) throw e2;
+    fechadas.push({ skill: s.skill, inicio: s.inicio, fim, minutos: minutosEntre(s.inicio, fim) });
+  }
+  return fechadas;
+}
+
+/**
+ * Abre uma sessão da skill. Se a mesma skill já está aberta há menos que o
+ * teto (chamada repetida na mesma conversa), mantém a que existe. Outras
+ * sessões abertas são fechadas agora.
+ */
+async function abrirSessaoSkill(db: SupabaseClient, skill: string) {
+  const { data: aberta, error } = await db
+    .from("skill_sessoes")
+    .select("id, inicio")
+    .is("fim", null)
+    .eq("skill", skill)
+    .order("inicio", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  const recente = aberta && Date.now() - Date.parse(aberta.inicio) < TETO_SESSAO_MIN * 60_000;
+  const { data: outras, error: e1 } = await db
+    .from("skill_sessoes")
+    .select("id, inicio")
+    .is("fim", null)
+    .neq("id", recente ? aberta!.id : "00000000-0000-0000-0000-000000000000");
+  if (e1) throw e1;
+  for (const s of outras ?? []) {
+    const { error: e2 } = await db
+      .from("skill_sessoes")
+      .update({ fim: fimLimitado(s.inicio) })
+      .eq("id", s.id);
+    if (e2) throw e2;
+  }
+  if (recente) return;
+  const { error: e3 } = await db.from("skill_sessoes").insert({ skill });
+  if (e3) throw e3;
+}
+
 const STATUS_ROTINA_LABEL: Record<string, string> = {
   feito: "cumprido",
   diferente: "cumprido, mas diferente do planejado",
@@ -2321,7 +2395,7 @@ const FERRAMENTAS: {
     name: "rotina_marcar_pela_skill",
     title: "Marcar a rotina pela skill",
     description:
-      "Chame no COMEÇO de cada uma destas skills: Notícias (noticias), Inglês (ingles), Comunicação (comunicacao), Ancord (ancord), Livros (livros), Espiritismo (espiritismo) e Reflexão do dia (reflexao). Marca como 'Cumpri' (hoje) os itens da Rotina do Dia ligados àquela skill — só os que estão vazios: nunca troca o que o usuário já marcou. Se 'marcados' vier com algo, confirme numa linha curta (ex.: '✓ Inglês marcado no Meu dia'); se vier vazio, não diga nada. Se a ferramenta falhar, avise numa linha e siga com a skill normalmente.",
+      "Chame no COMEÇO de cada uma destas skills: Notícias (noticias), Inglês (ingles), Comunicação (comunicacao), Ancord (ancord), Livros (livros), Espiritismo (espiritismo) e Reflexão do dia (reflexao). Também começa a contar o tempo na skill (e fecha a skill anterior, se estava aberta) — ao terminar, chame skill_encerrar. Marca como 'Cumpri' (hoje) os itens da Rotina do Dia ligados àquela skill — só os que estão vazios: nunca troca o que o usuário já marcou. Se 'marcados' vier com algo, confirme numa linha curta (ex.: '✓ Inglês marcado no Meu dia'); se vier vazio, não diga nada. Se a ferramenta falhar, avise numa linha e siga com a skill normalmente.",
     inputSchema: {
       type: "object",
       properties: { skill: { type: "string", enum: [...SKILLS_ROTINA] } },
@@ -2331,6 +2405,12 @@ const FERRAMENTAS: {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (a, { db }) => {
       const skill = umDe(a.skill, "skill", SKILLS_ROTINA);
+      // Tempo na skill: abre a sessão. Se falhar, a marcação segue normal.
+      try {
+        await abrirSessaoSkill(db, skill);
+      } catch (e) {
+        console.error("abrirSessaoSkill", e);
+      }
       const dia = hoje();
       const alvo = (await rotinaDoDia(db, dia)).filter((i) => i.skills?.includes(skill));
       if (alvo.length === 0) return { marcados: [], ja_estavam: [], sem_item_hoje: true };
@@ -2358,6 +2438,101 @@ const FERRAMENTAS: {
         marcados,
         ja_estavam: alvo.filter((i) => !marcados.includes(i.titulo)).map((i) => i.titulo),
         sem_item_hoje: false,
+      };
+    },
+  },
+
+  {
+    name: "skill_encerrar",
+    title: "Encerrar o tempo da skill",
+    description:
+      "Chame quando uma skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) TERMINAR: o usuário se despede, diz que acabou, agradece encerrando ou muda para um assunto que não é da skill. Fecha a contagem de tempo aberta por rotina_marcar_pela_skill. Sem 'skill', fecha qualquer uma aberta. Não precisa avisar o usuário, a não ser que ele pergunte do tempo.",
+    inputSchema: {
+      type: "object",
+      properties: { skill: { type: "string", enum: [...SKILLS_ROTINA] } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const skill = a.skill ? umDe(a.skill, "skill", SKILLS_ROTINA) : undefined;
+      const fechadas = await fecharSessoesSkill(db, skill);
+      return {
+        encerradas: fechadas.map((s) => ({
+          skill: SKILLS_ROTINA_LABEL[s.skill] ?? s.skill,
+          inicio: horaLocal(s.inicio),
+          fim: horaLocal(s.fim),
+          minutos: s.minutos,
+        })),
+        nada_aberto: fechadas.length === 0,
+      };
+    },
+  },
+
+  {
+    name: "skills_tempo_consultar",
+    title: "Tempo em cada skill",
+    description: `Quanto tempo o usuário passou em cada skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) num período: total, por skill e por dia, com cada sessão. Use para 'quanto tempo gastei no inglês esta semana', 'tempo de cada skill hoje'. Sessão ainda aberta conta até agora; esquecida aberta conta no máximo ${TETO_SESSAO_MIN} min.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        de: { type: "string", description: "AAAA-MM-DD (padrão: 6 dias antes de 'ate')." },
+        ate: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." },
+        skill: { type: "string", enum: [...SKILLS_ROTINA] },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const ate = a.ate ? data(a.ate, "ate") : hoje();
+      const de = a.de ? data(a.de, "de") : addDias(ate, -6);
+      if (de > ate) throw new Erro('"de" precisa ser antes de "ate".');
+      // Busca com folga de um dia em UTC e filtra pelo dia local.
+      let q = db
+        .from("skill_sessoes")
+        .select("skill, inicio, fim")
+        .gte("inicio", `${addDias(de, -1)}T00:00:00Z`)
+        .lte("inicio", `${addDias(ate, 1)}T23:59:59Z`)
+        .order("inicio", { ascending: true });
+      if (a.skill) q = q.eq("skill", umDe(a.skill, "skill", SKILLS_ROTINA));
+      const { data: linhas, error } = await q;
+      if (error) throw error;
+      const sessoes = (linhas ?? [])
+        .map((s) => {
+          const fim = s.fim ?? fimLimitado(s.inicio);
+          return {
+            dia: diaLocal(s.inicio),
+            skill: SKILLS_ROTINA_LABEL[s.skill] ?? s.skill,
+            inicio: horaLocal(s.inicio),
+            fim: horaLocal(fim),
+            minutos: minutosEntre(s.inicio, fim),
+            em_andamento: !s.fim || undefined,
+          };
+        })
+        .filter((s) => s.dia >= de && s.dia <= ate);
+      const porSkill: Record<string, number> = {};
+      const porDia: Record<string, Record<string, number>> = {};
+      for (const s of sessoes) {
+        porSkill[s.skill] = (porSkill[s.skill] ?? 0) + s.minutos;
+        porDia[s.dia] ??= {};
+        porDia[s.dia][s.skill] = (porDia[s.dia][s.skill] ?? 0) + s.minutos;
+      }
+      return {
+        de,
+        ate,
+        total_minutos: sessoes.reduce((t, s) => t + s.minutos, 0),
+        por_skill: Object.entries(porSkill)
+          .sort((x, y) => y[1] - x[1])
+          .map(([skill, minutos]) => ({ skill, minutos })),
+        por_dia: Object.entries(porDia).map(([dia, m]) => ({
+          dia,
+          dia_da_semana: diaDaSemana(dia),
+          skills: m,
+        })),
+        sessoes,
+        aviso:
+          sessoes.length === 0
+            ? "Nenhuma sessão registrada nesse período (a contagem começou em 17/12/2026)."
+            : undefined,
       };
     },
   },
@@ -2632,9 +2807,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.5.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.6.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo. 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo e skill_encerrar quando a skill terminar (conta o tempo em cada skill; 'quanto tempo gastei' = skills_tempo_consultar). 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
