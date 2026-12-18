@@ -103,6 +103,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      skill_sessoes: {
+        Row: {
+          id: string;
+          user_id: string;
+          skill: string;
+          inicio: string;
+          fim: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          skill: string;
+          inicio?: string;
+          fim?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          skill?: string;
+          inicio?: string;
+          fim?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       google_health_dados: {
         Row: {
           sono_inicio: string | null;

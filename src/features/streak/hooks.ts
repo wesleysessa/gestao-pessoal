@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { syncStreak } from "./service";
+import { listDiasSkillLivros, syncStreak } from "./service";
 import { dataLocalDe, hoje } from "@/lib/data";
 import { useVocabulario } from "@/features/vocabulario/hooks";
 import { useDiario } from "@/features/diario/hooks";
@@ -23,12 +23,22 @@ export function useStreak() {
  * passados) e pra poder marcar qualquer dia do calendário como "cumprido".
  * Diário e Check-in Saúde são a mesma tarefa desde que se fundiram.
  */
+/** Dias em que a skill Livros foi usada (lista simples: o cache vai pro localStorage). */
+export function useDiasSkillLivros() {
+  return useQuery({
+    queryKey: ["streak", "skill-livros"],
+    queryFn: listDiasSkillLivros,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useStreakResumo() {
   const { data: streak } = useStreak();
   const { data: vocab = [] } = useVocabulario();
   const { data: diario = [] } = useDiario();
   const { data: livros = [] } = useLivros();
   const { data: entradasLivros = [] } = useEntradasLivros();
+  const { data: diasSkillLivros = [] } = useDiasSkillLivros();
   const { data: melhorias = [] } = useMelhorias();
   const { data: registrosAgua = [] } = useAgua();
   const { data: metasAgua = [] } = useMetasAgua();
@@ -75,8 +85,12 @@ export function useStreakResumo() {
     },
     {
       rotulo: "Livros",
-      // conta tanto cadastrar um livro novo quanto registrar uma leitura nele.
-      feita: livros.some((l) => l.data === hoje()) || entradasLivros.some((e) => e.data === hoje()),
+      // conta cadastrar um livro novo, registrar uma leitura nele ou
+      // conversar sobre um livro pela skill Livros do Claude.
+      feita:
+        livros.some((l) => l.data === hoje()) ||
+        entradasLivros.some((e) => e.data === hoje()) ||
+        diasSkillLivros.includes(hoje()),
       to: "/livros",
       acao: "Registrar leitura",
     },
@@ -106,13 +120,17 @@ export function useStreakResumo() {
       let n = 0;
       if (vocab.some((v) => v.data === dataISO)) n++;
       if (diario.some((e) => e.data === dataISO)) n++;
-      if (livros.some((l) => l.data === dataISO) || entradasLivros.some((e) => e.data === dataISO))
+      if (
+        livros.some((l) => l.data === dataISO) ||
+        entradasLivros.some((e) => e.data === dataISO) ||
+        diasSkillLivros.includes(dataISO)
+      )
         n++;
       if (metaAguaBatidaEm(dataISO)) n++;
       if (melhoriasNoDia(dataISO) >= MELHORIAS_META_DIA) n++;
       return n >= META_DIARIA;
     };
-  }, [vocab, diario, livros, entradasLivros, metaAguaBatidaEm, melhoriasNoDia]);
+  }, [vocab, diario, livros, entradasLivros, diasSkillLivros, metaAguaBatidaEm, melhoriasNoDia]);
 
   return { streak, tarefas, feitasHoje, streakExibido, diaCumpriuMeta, META_DIARIA };
 }

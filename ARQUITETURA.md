@@ -201,13 +201,13 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 
 Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
 
-| Tarefa      | Conta quando                      |
-| ----------- | --------------------------------- |
-| Vocabulário | Há palavra registrada no dia      |
-| Diário      | Há entrada no dia                 |
-| Livros      | Há livro novo ou leitura no dia   |
-| Hidratação  | Bebeu pelo menos **50%** da meta  |
-| Melhorias   | Registrou pelo menos **2** no dia |
+| Tarefa      | Conta quando                                            |
+| ----------- | ------------------------------------------------------- |
+| Vocabulário | Há palavra registrada no dia                            |
+| Diário      | Há entrada no dia                                       |
+| Livros      | Há livro novo, leitura ou skill Livros no Claude no dia |
+| Hidratação  | Bebeu pelo menos **50%** da meta                        |
+| Melhorias   | Registrou pelo menos **2** no dia                       |
 
 - A cada **14 dias** de chama, ganha 1 **Cristal** 💎.
 - Um dia sem meta gasta 1 cristal: a chama não apaga nem avança. Sem cristal,
@@ -219,7 +219,7 @@ Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
 **A regra existe em dois lugares, que precisam mudar juntos:**
 
 1. No banco: função `sync_streak()` (versão atual em
-   `20260827040000_streak_livros_entradas.sql`).
+   `20261218110000_streak_skill_livros.sql`).
 2. Na tela: `src/features/streak/hooks.ts`.
 
 ---
