@@ -20,6 +20,8 @@ import {
   useCreateEvento,
   useDeleteEvento,
   useDeleteFotoEvento,
+  useEditarSoUmaOcorrencia,
+  useExcluirSoUmaOcorrencia,
   useFotosEvento,
   useUpdateEvento,
   useUploadFotoEvento,
@@ -245,6 +247,7 @@ export function EventoDialog({
   dataPadrao,
   inicial,
   kanbanCartaoId,
+  dataOcorrencia,
 }: {
   aberto: boolean;
   onOpenChange: (o: boolean) => void;
@@ -254,11 +257,19 @@ export function EventoDialog({
   inicial?: Partial<FormValues>;
   /** Evento novo nasce vinculado a este cartão do Kanban. */
   kanbanCartaoId?: string;
+  /** Dia da ocorrência clicada. Num evento recorrente, a edição vale só pra ele (padrão). */
+  dataOcorrencia?: string;
 }) {
   const { data: profile } = useCurrentProfile();
   const criar = useCreateEvento();
   const atualizar = useUpdateEvento();
   const remover = useDeleteEvento();
+  const editarUma = useEditarSoUmaOcorrencia();
+  const excluirUma = useExcluirSoUmaOcorrencia();
+  /** Evento recorrente aberto a partir de um dia específico. */
+  const recorrenteNoDia = !!evento && evento.recorrencia !== "nenhuma" && !!dataOcorrencia;
+  const [escopoEdicao, setEscopoEdicao] = useState<"dia" | "serie">("dia");
+  const soEsteDia = recorrenteNoDia && escopoEdicao === "dia";
   const criarPrioridade = useCreatePrioridade();
   const enviarFoto = useUploadFotoEvento();
   const [v, setV] = useState<FormValues>(() => valoresVazios(dataPadrao));
@@ -270,10 +281,23 @@ export function EventoDialog({
 
   useEffect(() => {
     if (!aberto) return;
-    setV(evento ? valoresDoEvento(evento) : { ...valoresVazios(dataPadrao), ...inicial });
+    if (evento) {
+      const valores = valoresDoEvento(evento);
+      setV(recorrenteNoDia ? { ...valores, data: dataOcorrencia as string } : valores);
+    } else {
+      setV({ ...valoresVazios(dataPadrao), ...inicial });
+    }
+    setEscopoEdicao("dia");
     setNovasFotos([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aberto, evento]);
+  }, [aberto, evento, dataOcorrencia]);
+
+  /** Trocar entre "só este dia" e "toda a série" ajusta a data mostrada. */
+  function mudarEscopo(escopo: "dia" | "serie") {
+    if (!evento || !dataOcorrencia) return;
+    setEscopoEdicao(escopo);
+    setV((prev) => ({ ...prev, data: escopo === "dia" ? dataOcorrencia : evento.data }));
+  }
 
   async function enviarFotosPendentes(eventoId: string) {
     if (novasFotos.length === 0 || !profile) return;
@@ -297,7 +321,8 @@ export function EventoDialog({
     );
   }
 
-  const salvando = criar.isPending || atualizar.isPending || enviarFoto.isPending;
+  const salvando =
+    criar.isPending || atualizar.isPending || editarUma.isPending || enviarFoto.isPending;
   const diaInteiroEfetivo = v.aniversario || v.diaInteiro;
 
   function salvar() {
@@ -331,7 +356,20 @@ export function EventoDialog({
       prato_id: v.pratoId,
     };
     const onErr = (e: Error) => toast.error(e.message);
-    if (evento) {
+    if (evento && soEsteDia) {
+      editarUma.mutate(
+        { evento, dataOcorrencia: dataOcorrencia as string, input },
+        {
+          onSuccess: async (novo) => {
+            await enviarFotosPendentes(novo.id);
+            sincronizarComHT({ acao: "upsert", eventoId: novo.id });
+            toast.success("Alterado só neste dia — os próximos continuam iguais");
+            onOpenChange(false);
+          },
+          onError: onErr,
+        },
+      );
+    } else if (evento) {
       atualizar.mutate(
         { id: evento.id, input },
         {
@@ -360,6 +398,19 @@ export function EventoDialog({
 
   function excluir() {
     if (!evento) return;
+    if (soEsteDia) {
+      excluirUma.mutate(
+        { evento, dataOcorrencia: dataOcorrencia as string },
+        {
+          onSuccess: () => {
+            toast.success("Excluído só neste dia — os próximos continuam");
+            onOpenChange(false);
+          },
+          onError: (e: Error) => toast.error(e.message),
+        },
+      );
+      return;
+    }
     if (evento.compromisso_ht_id) {
       sincronizarComHT({ acao: "excluir", compromissoHtId: evento.compromisso_ht_id });
     }
@@ -400,6 +451,34 @@ export function EventoDialog({
 
         <div className="flex-1 overflow-y-auto px-6 py-4">
           <div className="flex flex-col gap-3">
+            {recorrenteNoDia && (
+              <div className="space-y-1.5">
+                <Label>Esta alteração vale para</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["dia", "Só este dia"],
+                      ["serie", "Todos os dias"],
+                    ] as ["dia" | "serie", string][]
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => mudarEscopo(val)}
+                      className={cn(
+                        "rounded-md border px-3 py-2 text-sm font-medium transition",
+                        escopoEdicao === val
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-input text-foreground",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label>Título</Label>
               <Input
@@ -527,7 +606,11 @@ export function EventoDialog({
               </div>
             )}
 
-            {v.aniversario ? (
+            {soEsteDia ? (
+              <p className="text-xs text-muted-foreground">
+                Muda só este dia. Os outros dias da repetição continuam como estão.
+              </p>
+            ) : v.aniversario ? (
               <p className="text-xs text-muted-foreground">
                 🎂 Repete todo ano, dia inteiro, na cor rosa — fica fácil de bater o olho no
                 calendário.
@@ -703,8 +786,9 @@ export function EventoDialog({
               variant="outline"
               size="icon"
               onClick={excluir}
-              disabled={remover.isPending}
-              aria-label="Excluir evento"
+              disabled={remover.isPending || excluirUma.isPending}
+              aria-label={soEsteDia ? "Excluir só este dia" : "Excluir evento"}
+              title={soEsteDia ? "Excluir só este dia" : "Excluir evento"}
               className="text-destructive hover:text-destructive"
             >
               <IconTrash className="size-4" />

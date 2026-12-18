@@ -288,7 +288,7 @@ function GrupoRadar({
   conclusaoPorChave: Map<string, string>;
   hojeIso: string;
   diasDaSemana: { iso: string; label: string }[];
-  abrirEdicao: (evento: Evento) => void;
+  abrirEdicao: (evento: Evento, dataOcorrencia?: string) => void;
   alternarConcluido: (o: Ocorrencia) => void;
   moverEvento: (evento: Evento, novaData: string) => void;
 }) {
@@ -309,7 +309,7 @@ function GrupoRadar({
                 o={o}
                 concluido={concluido}
                 atrasado={atrasado}
-                onClick={() => abrirEdicao(o.evento)}
+                onClick={() => abrirEdicao(o.evento, o.dataOcorrencia)}
                 onToggleConcluido={() => alternarConcluido(o)}
                 acaoExtra={
                   <MenuMoverDia
@@ -400,6 +400,7 @@ function Agenda() {
   const [diaSelecionado, setDiaSelecionado] = useState(hoje());
   const [dialogAberto, setDialogAberto] = useState(false);
   const [editando, setEditando] = useState<Evento | null>(null);
+  const [dataEditando, setDataEditando] = useState<string | undefined>();
   const [weekStart, setWeekStart] = useState(() => segundaDaSemana(hoje()));
 
   const ano = mesExibido.getFullYear();
@@ -573,8 +574,9 @@ function Agenda() {
     setDialogAberto(true);
   }
 
-  function abrirEdicao(evento: Evento) {
+  function abrirEdicao(evento: Evento, dataOcorrencia?: string) {
     setEditando(evento);
+    setDataEditando(dataOcorrencia);
     setDialogAberto(true);
   }
 
@@ -662,7 +664,7 @@ function Agenda() {
                   o={o}
                   concluido={concluido}
                   atrasado={atrasado}
-                  onClick={() => abrirEdicao(o.evento)}
+                  onClick={() => abrirEdicao(o.evento, o.dataOcorrencia)}
                   onToggleConcluido={() => alternarConcluido(o)}
                   mostrarData
                 />
@@ -689,7 +691,7 @@ function Agenda() {
                         <button
                           key={chaveOcorrencia(o.evento.id, o.dataOcorrencia)}
                           type="button"
-                          onClick={() => abrirEdicao(o.evento)}
+                          onClick={() => abrirEdicao(o.evento, o.dataOcorrencia)}
                           className="flex items-center justify-between gap-2 rounded-md bg-card px-2.5 py-1.5 text-left text-xs transition hover:bg-muted"
                         >
                           <span className="truncate font-medium text-foreground">
@@ -836,7 +838,7 @@ function Agenda() {
                         o={o}
                         concluido={concluido}
                         atrasado={atrasado}
-                        onClick={() => abrirEdicao(o.evento)}
+                        onClick={() => abrirEdicao(o.evento, o.dataOcorrencia)}
                         onToggleConcluido={() => alternarConcluido(o)}
                         acaoExtra={
                           ocorrenciasDoDia.length > 1 && (
@@ -918,7 +920,7 @@ function Agenda() {
                                 o={o}
                                 concluido={concluido}
                                 atrasado={atrasado}
-                                onClick={() => abrirEdicao(o.evento)}
+                                onClick={() => abrirEdicao(o.evento, o.dataOcorrencia)}
                                 onToggleConcluido={() => alternarConcluido(o)}
                                 acaoExtra={
                                   <MenuMoverDia
@@ -950,6 +952,7 @@ function Agenda() {
         onOpenChange={setDialogAberto}
         evento={editando}
         dataPadrao={diaSelecionado}
+        dataOcorrencia={dataEditando}
       />
     </div>
   );

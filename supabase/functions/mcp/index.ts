@@ -143,6 +143,8 @@ type Evento = {
   cor: string;
   recorrencia: string;
   recorrencia_fim: string | null;
+  /** Datas em que a série não aparece (alteradas/excluídas só naquele dia). */
+  excecoes: string[] | null;
   aniversario: boolean;
   destaque: boolean;
   radar: boolean;
@@ -178,7 +180,7 @@ function expandir(eventos: Evento[], de: string, ate: string) {
     let cursor = evento.data;
     while (cursor < de && cursor <= limite) cursor = passo(cursor);
     while (cursor <= limite) {
-      saida.push({ evento, data: cursor });
+      if (!(evento.excecoes ?? []).includes(cursor)) saida.push({ evento, data: cursor });
       cursor = passo(cursor);
     }
   }

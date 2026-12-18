@@ -23,6 +23,46 @@ export async function updateEvento(id: string, input: NovoEvento) {
   if (error) throw error;
 }
 
+/**
+ * Altera só UMA ocorrência de um evento recorrente: a série ganha a data como
+ * exceção (some naquele dia) e nasce um evento avulso com a versão alterada.
+ * A conclusão e a posição manual daquele dia passam para o avulso.
+ * Os meses/semanas seguintes ficam como estavam.
+ */
+export async function editarSoUmaOcorrencia(
+  evento: Evento,
+  dataOcorrencia: string,
+  input: NovoEvento,
+) {
+  const { data: novo, error } = await supabase
+    .from("agenda_eventos")
+    .insert({ ...input, recorrencia: "nenhuma", recorrencia_fim: null })
+    .select("*")
+    .single();
+  if (error) throw error;
+
+  await adicionarExcecao(evento, dataOcorrencia);
+
+  await supabase
+    .from("agenda_conclusoes")
+    .update({ evento_id: novo.id, data: novo.data })
+    .eq("evento_id", evento.id)
+    .eq("data", dataOcorrencia);
+  await supabase
+    .from("agenda_ordem")
+    .delete()
+    .eq("evento_id", evento.id)
+    .eq("data", dataOcorrencia);
+  return novo;
+}
+
+/** Tira só uma data da série (os demais dias continuam). */
+export async function adicionarExcecao(evento: Evento, dataOcorrencia: string) {
+  const excecoes = Array.from(new Set([...(evento.excecoes ?? []), dataOcorrencia])).sort();
+  const { error } = await supabase.from("agenda_eventos").update({ excecoes }).eq("id", evento.id);
+  if (error) throw error;
+}
+
 export async function deleteEvento(id: string) {
   const { error } = await supabase.from("agenda_eventos").delete().eq("id", id);
   if (error) throw error;
@@ -156,11 +196,13 @@ export function expandirOcorrencias(eventos: Evento[], de: string, ate: string):
               : (iso: string) => addAnos(iso, 1);
 
     const limite = evento.recorrencia_fim ? menor(evento.recorrencia_fim, ate) : ate;
+    const excecoes = evento.excecoes ?? [];
     let cursor = evento.data;
     // avança até entrar no intervalo pedido, sem gerar ocorrências fora dele
     while (cursor < de && cursor <= limite) cursor = passo(cursor);
     while (cursor <= limite) {
-      ocorrencias.push({ evento, dataOcorrencia: cursor });
+      // dias alterados/excluídos só naquela data não aparecem na série
+      if (!excecoes.includes(cursor)) ocorrencias.push({ evento, dataOcorrencia: cursor });
       cursor = passo(cursor);
     }
   }

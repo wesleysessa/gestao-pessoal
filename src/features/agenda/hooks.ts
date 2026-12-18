@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  adicionarExcecao,
   createEvento,
+  editarSoUmaOcorrencia,
   deleteEvento,
   deleteFotoEvento,
   desmarcarConcluido,
@@ -14,7 +16,7 @@ import {
   updateEvento,
   uploadFotoEvento,
 } from "./service";
-import type { NovoEvento, OrdemEvento } from "./types";
+import type { Evento, NovoEvento, OrdemEvento } from "./types";
 
 const KEY = ["agenda-eventos"];
 const CONCLUSOES_KEY = ["agenda-conclusoes"];
@@ -37,6 +39,30 @@ export function useUpdateEvento() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: NovoEvento }) => updateEvento(id, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** Altera só um dia de um evento recorrente (os demais continuam iguais). */
+export function useEditarSoUmaOcorrencia() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { evento: Evento; dataOcorrencia: string; input: NovoEvento }) =>
+      editarSoUmaOcorrencia(v.evento, v.dataOcorrencia, v.input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: CONCLUSOES_KEY });
+      qc.invalidateQueries({ queryKey: ORDEM_KEY });
+    },
+  });
+}
+
+/** Exclui só um dia de um evento recorrente. */
+export function useExcluirSoUmaOcorrencia() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { evento: Evento; dataOcorrencia: string }) =>
+      adicionarExcecao(v.evento, v.dataOcorrencia),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

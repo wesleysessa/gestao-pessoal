@@ -131,6 +131,9 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - O campo de lembrete é só anotação: **não dispara notificação**.
 - Aniversário, Destaque (topo do dia) e Radar (grupo fixo em evidência).
 - Concluir vale para **aquela data**, não para o evento repetido inteiro.
+- Editar ou excluir um evento repetido aberto num dia vale, por padrão, **só
+  para aquele dia** (opção "Todos os dias" muda a série). A série guarda a data
+  em `excecoes` e o dia alterado vira um evento avulso.
 - Pendências: eventos dos últimos 60 dias sem conclusão.
 - Ordem manual dos cards dentro de cada dia.
 - **Pessoal** fica só aqui. **Profissional** é replicado no Home & Tech.
