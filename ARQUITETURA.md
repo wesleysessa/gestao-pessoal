@@ -174,6 +174,9 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 
 - O livro guarda título, autor e capa.
 - Cada leitura é um registro dentro dele: anotações, nota e páginas.
+- **Resumo do livro** (`livros.resumo`): um texto só, fechado por padrão no
+  cartão, com ideias principais, exemplos e ações. O Claude escreve pela skill
+  Livros (`livros_atualizar_resumo`) e dá pra editar no app.
 
 ### Linha do Tempo (`/linha-do-tempo`)
 
@@ -299,9 +302,10 @@ confirmar com o dono.
 
 - Permite consultar e registrar por conversa. O login é autorizado uma vez no
   app, e o Claude segue as mesmas regras de acesso do usuário.
-- 38 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
+- 39 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
   Vocabulário, Livros, Hidratação, Saúde (`saude_consultar`: passos, batimento
-  e sono; `sono_registrar`: anota o sono de noite sem pulseira), Rotina do Dia (inclui
+  e sono; `sono_registrar`: anota o sono de noite sem pulseira), Livros
+  (inclui `livros_atualizar_resumo`, o Resumo do livro), Rotina do Dia (inclui
   `rotina_marcar_pela_skill`, chamada no começo das skills), tempo nas skills
   (`skill_encerrar`, `skills_tempo_consultar`), Pratos da Vida
   (`pratos_balanco`, `alimentacao_registrar`), data atual e panoramas do dia e

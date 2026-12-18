@@ -2316,6 +2316,17 @@ const FERRAMENTAS: {
         (l) => (!id || l.id === id) && tem(busca, l.titulo, l.autor),
       );
       const detalhar = lista.length === 1 && (busca || id);
+      // Resumo só no detalhe, em consulta à parte: se a coluna ainda não
+      // existir no banco, a consulta de livros segue funcionando.
+      let resumo: string | null | undefined;
+      if (detalhar) {
+        const { data: r } = await db
+          .from("livros")
+          .select("resumo")
+          .eq("id", lista[0].id)
+          .maybeSingle();
+        resumo = (r as { resumo?: string | null } | null)?.resumo ?? null;
+      }
       return {
         total: lista.length,
         livros: lista.map((l) => {
@@ -2332,6 +2343,7 @@ const FERRAMENTAS: {
               ? Math.round((notas.reduce((s, n) => s + n, 0) / notas.length) * 10) / 10
               : null,
             ultima_leitura: leituras[0]?.data ?? null,
+            resumo: detalhar ? resumo : undefined,
             leituras: detalhar
               ? leituras.slice(0, 30).map(({ id: entradaId, livro_id: _, ...e }) => ({
                   leitura_id: entradaId,
@@ -2407,6 +2419,41 @@ const FERRAMENTAS: {
       if (error) throw error;
       if (!depois) throw new Erro("Livro não encontrado.");
       return { atualizado: { livro_id: depois.id, titulo: depois.titulo, autor: depois.autor } };
+    },
+  },
+  {
+    name: "livros_atualizar_resumo",
+    title: "Atualizar resumo do livro",
+    description:
+      "Grava o 'Resumo do livro', um texto só por livro, aberto no app para o usuário reler os conceitos: ideias principais, exemplos e as ações que ele decidiu tomar. É diferente das leituras do dia (livros_registrar_leitura). Mande o texto COMPLETO e atualizado: ele substitui o anterior, que volta na resposta. Antes, leia o atual em livros_consultar com livro_id e mantenha o que continua valendo. Texto organizado por partes/capítulos, em tópicos curtos e linguagem simples.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        livro_id: { type: "string" },
+        resumo: { type: "string", description: "Texto completo do resumo." },
+      },
+      required: ["livro_id", "resumo"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, { db }) => {
+      const id = texto(a.livro_id, "livro_id", true)!;
+      const resumo = texto(a.resumo, "resumo", true)!;
+      const { data: antes, error: e1 } = await db
+        .from("livros")
+        .select("id, titulo, resumo")
+        .eq("id", id)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (!antes) throw new Erro("Livro não encontrado.");
+      const { error } = await db.from("livros").update({ resumo }).eq("id", id);
+      if (error) throw error;
+      return {
+        atualizado: true,
+        livro: antes.titulo,
+        caracteres: resumo.length,
+        resumo_anterior: antes.resumo ?? null,
+      };
     },
   },
   {
@@ -3014,7 +3061,7 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.7.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.8.0" },
         instructions:
           "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo e skill_encerrar quando a skill terminar (conta o tempo em cada skill; 'quanto tempo gastei' = skills_tempo_consultar). 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });

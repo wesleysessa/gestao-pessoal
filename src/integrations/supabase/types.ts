@@ -690,6 +690,7 @@ export type Database = {
           autor: string | null;
           nota: number;
           comentario: string | null;
+          resumo: string | null;
           capa_path: string | null;
           data: string;
           created_at: string;
@@ -702,6 +703,7 @@ export type Database = {
           autor?: string | null;
           nota?: number;
           comentario?: string | null;
+          resumo?: string | null;
           capa_path?: string | null;
           data?: string;
           created_at?: string;
@@ -714,6 +716,7 @@ export type Database = {
           autor?: string | null;
           nota?: number;
           comentario?: string | null;
+          resumo?: string | null;
           capa_path?: string | null;
           data?: string;
           created_at?: string;

@@ -9,6 +9,7 @@ import {
   removerCapa,
   updateEntradaLivro,
   updateLivro,
+  updateResumoLivro,
   uploadCapa,
 } from "./service";
 import type { NovaEntradaLivro, NovoLivro } from "./types";
@@ -32,6 +33,15 @@ export function useUpdateLivro() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: NovoLivro }) => updateLivro(id, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+export function useUpdateResumoLivro() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, resumo }: { id: string; resumo: string | null }) =>
+      updateResumoLivro(id, resumo),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

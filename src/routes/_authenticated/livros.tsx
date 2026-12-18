@@ -1,6 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconBooks, IconCamera, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
+import {
+  IconBooks,
+  IconBulb,
+  IconCamera,
+  IconChevronDown,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+  IconX,
+} from "@tabler/icons-react";
 import { toast } from "sonner";
 import { SectionHeader } from "@/components/ds";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,6 +31,7 @@ import {
   useLivros,
   useUpdateEntradaLivro,
   useUpdateLivro,
+  useUpdateResumoLivro,
   useUploadCapa,
 } from "@/features/livros/hooks";
 import { CAPAS_BUCKET } from "@/features/livros/service";
@@ -180,6 +190,8 @@ function LivroCard({
             </button>
           </div>
         </div>
+
+        <ResumoLivro livro={livro} />
 
         {entradas.length > 0 && (
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
@@ -478,6 +490,100 @@ function Livros() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Resumo do livro: ideias principais, exemplos e ações, num lugar só pra
+ * reler. Fechado por padrão; o Claude escreve pela skill Livros.
+ */
+function ResumoLivro({ livro }: { livro: Livro }) {
+  const atualizar = useUpdateResumoLivro();
+  const resumo = livro.resumo ?? null;
+  const [aberto, setAberto] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState("");
+
+  function editar() {
+    setTexto(resumo ?? "");
+    setEditando(true);
+    setAberto(true);
+  }
+
+  function salvar() {
+    atualizar.mutate(
+      { id: livro.id, resumo: texto.trim() || null },
+      {
+        onSuccess: () => setEditando(false),
+        onError: (e: Error) => toast.error(e.message),
+      },
+    );
+  }
+
+  if (!resumo && !editando)
+    return (
+      <button
+        type="button"
+        onClick={editar}
+        className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground transition hover:text-foreground"
+      >
+        <IconBulb className="size-3.5" /> Adicionar resumo do livro
+      </button>
+    );
+
+  return (
+    <div className="mt-3 rounded-md border border-amber-300/60 bg-amber-50/60 p-2.5 dark:border-amber-500/30 dark:bg-amber-500/5">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setAberto((v) => !v)}
+          className="flex flex-1 items-center gap-1.5 text-left text-sm font-semibold text-foreground"
+        >
+          <IconBulb className="size-4 text-amber-500" />
+          Resumo do livro
+          <IconChevronDown
+            className={cn("size-4 text-muted-foreground transition", aberto && "rotate-180")}
+          />
+        </button>
+        {!editando && (
+          <button
+            type="button"
+            onClick={editar}
+            aria-label="Editar resumo"
+            className="text-muted-foreground transition hover:text-foreground"
+          >
+            <IconPencil className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {aberto &&
+        (editando ? (
+          <div className="mt-2 flex flex-col gap-2">
+            <Textarea
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              rows={12}
+              placeholder="Ideias principais, exemplos e o que vou fazer diferente."
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditando(false)}
+                disabled={atualizar.isPending}
+              >
+                Cancelar
+              </Button>
+              <Button type="button" size="sm" onClick={salvar} disabled={atualizar.isPending}>
+                Salvar
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{resumo}</p>
+        ))}
     </div>
   );
 }

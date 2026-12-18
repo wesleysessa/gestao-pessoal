@@ -30,6 +30,12 @@ export async function updateLivro(id: string, input: NovoLivro) {
   if (error) throw error;
 }
 
+/** Resumo do livro (ideias principais, exemplos e ações) — texto livre. */
+export async function updateResumoLivro(id: string, resumo: string | null) {
+  const { error } = await supabase.from("livros").update({ resumo }).eq("id", id);
+  if (error) throw error;
+}
+
 export async function deleteLivro(id: string) {
   const { error } = await supabase.from("livros").delete().eq("id", id);
   if (error) throw error;
