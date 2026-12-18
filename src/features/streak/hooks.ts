@@ -92,13 +92,13 @@ export function useStreakResumo() {
         entradasLivros.some((e) => e.data === hoje()) ||
         diasSkillLivros.includes(hoje()),
       to: "/livros",
-      acao: "Registrar leitura",
+      acao: "Leitura ou skill Livros",
     },
     {
       rotulo: "Hidratação",
       feita: metaAguaBatidaEm(hoje()),
       to: "/agua",
-      acao: "Registrar água",
+      acao: "Beber 50% da meta",
     },
     {
       rotulo: "Melhorias",

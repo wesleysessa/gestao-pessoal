@@ -4,6 +4,7 @@ import { AprendizadoDoDia } from "@/components/aprendizado-do-dia";
 import { LinhaDoTempoCard } from "@/components/linha-do-tempo-card";
 import { GoogleHealthCard } from "@/components/google-health-card";
 import { MeuDiaCard } from "@/components/home/meu-dia-card";
+import { ChamaHojeCard } from "@/components/home/chama-card";
 import {
   AgendaHojeCard,
   QuadrosResumo,
@@ -56,6 +57,7 @@ function Home() {
       </header>
 
       <MeuDiaCard />
+      <ChamaHojeCard />
       <GoogleHealthCard />
       <AgendaHojeCard />
       <UrgentesCard />
