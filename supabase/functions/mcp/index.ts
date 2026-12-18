@@ -1,7 +1,7 @@
 // Edge Function: servidor MCP (Model Context Protocol) do Gestão Pessoal — o
 // "conector personalizado" que o Claude usa pra consultar e mexer na Agenda,
 // Diário, Kanban, Prioridades, Linha do Tempo, Vocabulário, Livros, Hidratação e
-// Rotina do Dia e Pratos da Vida — e
+// Rotina do Dia, Pratos da Vida e Saúde (passos, batimento e sono) — e
 // panoramas do dia/semana que cruzam todos eles — por
 // conversa (inclusive ditada no celular).
 //
@@ -2145,6 +2145,141 @@ const FERRAMENTAS: {
     },
   },
 
+  // ------------------------------------------------------------ Saúde (pulseira)
+  {
+    name: "saude_consultar",
+    title: "Consultar saúde (passos, batimento e sono)",
+    description:
+      "Dados do Saúde, vindos da pulseira: passos, batimento em repouso e sono (horas dormidas, que horas pegou no sono e acordou). O sono é do dia em que ACORDOU. 'origem' do sono: 'pulseira' ou 'manual' (anotado pelo Claude numa noite sem pulseira). Sem argumentos = hoje; com 'dias' (até 30), um resumo por dia terminando na data, com a média de sono das noites que têm dado.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        data: { type: "string", description: "AAAA-MM-DD (padrão: hoje)." },
+        dias: { type: "integer", minimum: 1, maximum: 30 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, { db }) => {
+      const ate = a.data ? data(a.data, "data") : hoje();
+      const dias = a.dias == null ? 1 : inteiro(a.dias, "dias", 1, 30);
+      const de = addDias(ate, -(dias - 1));
+      const { data: linhas, error } = await db
+        .from("google_health_dados")
+        .select(
+          "data, passos, frequencia_repouso, sono_minutos, sono_inicio, sono_fim, sono_origem",
+        )
+        .gte("data", de)
+        .lte("data", ate)
+        .order("data", { ascending: true });
+      if (error) throw error;
+      const porData = new Map((linhas ?? []).map((l) => [l.data, l]));
+      const resumo: Record<string, unknown>[] = [];
+      for (let d = de; d <= ate; d = addDias(d, 1)) {
+        const l = porData.get(d);
+        resumo.push({
+          data: d,
+          dia_da_semana: diaDaSemana(d),
+          passos: l?.passos ?? null,
+          batimento_repouso: l?.frequencia_repouso ?? null,
+          sono:
+            l?.sono_minutos != null
+              ? {
+                  horas: `${Math.floor(l.sono_minutos / 60)}h${String(l.sono_minutos % 60).padStart(2, "0")}`,
+                  minutos: l.sono_minutos,
+                  pegou_no_sono: l.sono_inicio ? horaLocal(l.sono_inicio) : null,
+                  acordou: l.sono_fim ? horaLocal(l.sono_fim) : null,
+                  origem: l.sono_origem ?? "pulseira",
+                }
+              : null,
+        });
+      }
+      if (dias === 1) return resumo[0];
+      const noites = (linhas ?? []).filter((l) => l.sono_minutos != null);
+      const media = noites.length
+        ? Math.round(noites.reduce((s, l) => s + l.sono_minutos!, 0) / noites.length)
+        : null;
+      return {
+        dias: resumo,
+        noites_com_sono: noites.length,
+        noites_sem_sono: dias - noites.length,
+        media_sono_minutos: media,
+      };
+    },
+  },
+  {
+    name: "sono_registrar",
+    title: "Anotar sono (noite sem pulseira)",
+    description:
+      "Anota no Saúde o sono de uma noite em que o usuário dormiu SEM a pulseira, a partir do que ele contou: horário em que dormiu e em que acordou (HH:MM). 'data' é o dia em que ACORDOU (padrão: hoje); se 'dormiu' for depois de 'acordou', entende que dormiu na véspera. Não mexe em noite que a pulseira já gravou; uma noite anotada à mão pode ser corrigida chamando de novo. Se a pulseira trouxer essa noite depois, ela vale.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        dormiu: { type: "string", description: "HH:MM em que pegou no sono." },
+        acordou: { type: "string", description: "HH:MM em que acordou." },
+        data: { type: "string", description: "AAAA-MM-DD do dia em que acordou (padrão: hoje)." },
+      },
+      required: ["dormiu", "acordou"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    run: async (a, { db }) => {
+      const dia = a.data ? data(a.data, "data") : hoje();
+      const dormiu = hora(a.dormiu, "dormiu");
+      const acordou = hora(a.acordou, "acordou");
+      if (dia > hoje()) throw new Erro("Não dá pra anotar sono de um dia que ainda não chegou.");
+      const diaDormiu = dormiu > acordou ? addDias(dia, -1) : dia;
+      const inicio = new Date(`${diaDormiu}T${dormiu}:00-03:00`);
+      const fim = new Date(`${dia}T${acordou}:00-03:00`);
+      const minutos = Math.round((fim.getTime() - inicio.getTime()) / 60000);
+      if (minutos <= 0 || minutos > 16 * 60)
+        throw new Erro(
+          "Os horários não fecham uma noite de sono (precisa ficar entre 0 e 16 horas).",
+        );
+      if (fim.getTime() > Date.now()) throw new Erro("O horário de acordar ainda não chegou.");
+
+      const { data: existente, error: e1 } = await db
+        .from("google_health_dados")
+        .select("sono_minutos, sono_inicio, sono_fim, sono_origem")
+        .eq("data", dia)
+        .maybeSingle();
+      if (e1) throw e1;
+      if (existente?.sono_minutos != null && existente.sono_origem !== "manual")
+        return {
+          gravado: false,
+          motivo: "A pulseira já gravou o sono dessa noite; ela vale e não foi alterada.",
+          sono_da_pulseira: {
+            minutos: existente.sono_minutos,
+            pegou_no_sono: existente.sono_inicio ? horaLocal(existente.sono_inicio) : null,
+            acordou: existente.sono_fim ? horaLocal(existente.sono_fim) : null,
+          },
+        };
+
+      // Upsert só com as colunas do sono: passos e batimento do dia ficam como estão.
+      const { error } = await db.from("google_health_dados").upsert(
+        {
+          data: dia,
+          sono_minutos: minutos,
+          sono_inicio: inicio.toISOString(),
+          sono_fim: fim.toISOString(),
+          sono_fases: null,
+          sono_origem: "manual",
+        },
+        { onConflict: "user_id,data" },
+      );
+      if (error) throw error;
+      return {
+        gravado: true,
+        corrigiu_anotacao_anterior: existente?.sono_origem === "manual",
+        data: dia,
+        dormiu: `${diaDormiu} ${dormiu}`,
+        acordou: `${dia} ${acordou}`,
+        horas: `${Math.floor(minutos / 60)}h${String(minutos % 60).padStart(2, "0")}`,
+        minutos,
+      };
+    },
+  },
+
   // ------------------------------------------------------------ Livros
   {
     name: "livros_consultar",
@@ -2879,7 +3014,7 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.6.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.7.0" },
         instructions:
           "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo e skill_encerrar quando a skill terminar (conta o tempo em cada skill; 'quanto tempo gastei' = skills_tempo_consultar). 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });

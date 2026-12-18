@@ -299,8 +299,9 @@ confirmar com o dono.
 
 - Permite consultar e registrar por conversa. O login é autorizado uma vez no
   app, e o Claude segue as mesmas regras de acesso do usuário.
-- 36 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
-  Vocabulário, Livros, Hidratação, Rotina do Dia (inclui
+- 38 ferramentas: Agenda, Diário, Kanban, Prioridades, Linha do Tempo,
+  Vocabulário, Livros, Hidratação, Saúde (`saude_consultar`: passos, batimento
+  e sono; `sono_registrar`: anota o sono de noite sem pulseira), Rotina do Dia (inclui
   `rotina_marcar_pela_skill`, chamada no começo das skills), tempo nas skills
   (`skill_encerrar`, `skills_tempo_consultar`), Pratos da Vida
   (`pratos_balanco`, `alimentacao_registrar`), data atual e panoramas do dia e
@@ -326,6 +327,11 @@ confirmar com o dono.
   fim) dos trechos do dia; o cartão mostra "🌙 22h14 → 4h40". O dia gravado é o
   dia em que acordou, calculado em UTC; a Rotina não usa esse dia, e sim
   `sono_inicio` (deitar) e `sono_fim` (acordar) no fuso do celular.
+- **Sono anotado à mão** (`sono_origem`: `pulseira` ou `manual`): nas noites sem
+  pulseira, o Claude grava pelo `sono_registrar` na mesma linha do dia em que
+  acordou, sem mexer em passos e batimento. Não sobrescreve sono da pulseira;
+  se a pulseira trouxer aquela noite depois, ela vale (a sincronização marca
+  `pulseira`). A Rotina (deitar/acordar) usa o anotado igual ao da pulseira.
 - `google-health-sync` é publicada do jeito normal (exige login).
 - Funções: `google-health-oauth-callback` e `google-health-sync`.
 

@@ -258,6 +258,8 @@ Deno.serve(async (req) => {
             ? sono!.inicio.toISOString()
             : (existente?.sono_inicio ?? null),
           sono_fim: sonoPorDia.has(dia) ? sono!.fim.toISOString() : (existente?.sono_fim ?? null),
+          // Se a pulseira trouxe o sono, ela vale (sobrescreve o anotado à mão).
+          ...(sonoPorDia.has(dia) ? { sono_origem: "pulseira" } : {}),
           sincronizado_em: new Date().toISOString(),
         },
         { onConflict: "user_id,data" },

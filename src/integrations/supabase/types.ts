@@ -107,6 +107,7 @@ export type Database = {
         Row: {
           sono_inicio: string | null;
           sono_fim: string | null;
+          sono_origem: string | null;
           id: string;
           user_id: string;
           data: string;
@@ -120,6 +121,7 @@ export type Database = {
         Insert: {
           sono_inicio?: string | null;
           sono_fim?: string | null;
+          sono_origem?: string | null;
           id?: string;
           user_id?: string;
           data: string;
@@ -133,6 +135,7 @@ export type Database = {
         Update: {
           sono_inicio?: string | null;
           sono_fim?: string | null;
+          sono_origem?: string | null;
           id?: string;
           user_id?: string;
           data?: string;
