@@ -94,7 +94,8 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   despertar (`rotina_itens.acordar_limite`; vem ligado no "Acordar e atividade
   física", limite 4h45). Usa `sono_fim` no fuso do celular: o dia é o dia em que
   acordou; até o limite = **Cumpri**, depois = **Não cumpri**, com o horário
-  anotado. Mesmas regras: só dias sem marcação, nunca sobrescreve.
+  anotado. Mesmas regras: só dias sem marcação, nunca sobrescreve. Não vale no
+  sábado nem no domingo (esses dias ficam para marcar à mão).
 
 ### Pratos da Vida (`/pratos`)
 

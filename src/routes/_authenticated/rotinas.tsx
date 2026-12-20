@@ -847,7 +847,7 @@ function DialogItem({
             )}
             <p className="text-[11px] text-muted-foreground">
               Ao sincronizar o Google Health, dias sem marcação viram “Cumpri” se pegou no sono até
-              esse horário, ou “Não cumpri” se foi depois. Só um item pode ficar ligado: ligar aqui
+              esse horário, ou “Não cumpri” se foi depois (no sábado e no domingo não marca). Só um item pode ficar ligado: ligar aqui
               desliga o outro.
             </p>
           </div>

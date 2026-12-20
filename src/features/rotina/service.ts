@@ -135,7 +135,7 @@ type DiaPulseira = { hhmm: string; status: string; texto: string };
  *   que deitou: começou entre 0h e 12h → dia anterior, e conta como depois do
  *   limite.
  * - Acordar (`acordar_limite`): horário em que acordou (`sono_fim`), no dia em
- *   que acordou.
+ *   que acordou. Não vale no sábado nem no domingo.
  * Devolve um resultado por item ligado.
  */
 export async function marcarRotinaPelaPulseira(): Promise<MarcacaoPulseira[]> {
@@ -186,6 +186,9 @@ export async function marcarRotinaPelaPulseira(): Promise<MarcacaoPulseira[]> {
         const fim = new Date(n.sono_fim);
         const dia = dataLocalDe(fim);
         if (!vale(dia)) continue;
+        // Fim de semana (domingo = 0, sábado = 6): o horário de acordar não vale.
+        const dow = diaDaSemana(dia);
+        if (dow === 0 || dow === 6) continue;
         const h = fim.getHours();
         const hhmm = `${pad(h)}:${pad(fim.getMinutes())}`;
         porDia.set(dia, {
