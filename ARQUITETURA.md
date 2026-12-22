@@ -89,7 +89,9 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
   como depois), com o horário anotado e origem `pulseira`. A noite é do dia em
   que deitou. Não marca antes da criação do item nem em dia em que ele não vale,
   e nunca sobrescreve. Feito no navegador, pelo fuso do celular
-  (`marcarRotinaPelaPulseira`).
+  (`marcarRotinaPelaPulseira`). Se o app fechar no meio ou a marcação falhar,
+  ela é completada ao abrir o app, uma vez por sincronização
+  (`useCompletarRotinaPelaPulseira`).
 - **Acordar pela pulseira:** do mesmo jeito, um único item pode ficar ligado ao
   despertar (`rotina_itens.acordar_limite`; vem ligado no "Acordar e atividade
   física", limite 4h45). Usa `sono_fim` no fuso do celular: o dia é o dia em que

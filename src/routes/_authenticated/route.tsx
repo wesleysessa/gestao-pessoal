@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
+import { useCompletarRotinaPelaPulseira } from "@/features/google-health/hooks";
 import { clearActivity, isSessionExpired, markActivity } from "@/features/auth/idle";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -19,9 +20,14 @@ export const Route = createFileRoute("/_authenticated")({
     markActivity();
     return { user: data.session.user };
   },
-  component: () => (
+  component: AreaLogada,
+});
+
+function AreaLogada() {
+  useCompletarRotinaPelaPulseira();
+  return (
     <AppShell>
       <Outlet />
     </AppShell>
-  ),
-});
+  );
+}

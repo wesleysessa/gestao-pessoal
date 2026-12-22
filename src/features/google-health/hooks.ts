@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getStatusGoogleHealth,
@@ -57,4 +58,36 @@ export function useSincronizarGoogleHealth() {
       qc.invalidateQueries({ queryKey: ["rotina-registros"] });
     },
   });
+}
+
+/** Última sincronização cujas noites já foram passadas para a Rotina. */
+const MARCADA_KEY = "gp_rotina_pulseira_sincronizacao";
+
+/**
+ * Ao abrir o app, completa a marcação da Rotina pela pulseira se a última
+ * sincronização ainda não passou por ela neste aparelho (o app fechou no meio
+ * ou a marcação falhou). Roda uma vez por sincronização: o que o usuário
+ * desmarcar à mão não volta sozinho.
+ */
+export function useCompletarRotinaPelaPulseira() {
+  const qc = useQueryClient();
+  const { data: status } = useStatusGoogleHealth();
+  const sincronizadoEm = status?.ultima_sincronizacao;
+
+  useEffect(() => {
+    if (!sincronizadoEm) return;
+    try {
+      if (localStorage.getItem(MARCADA_KEY) === sincronizadoEm) return;
+    } catch {
+      return; // sem armazenamento: fica só a marcação do botão
+    }
+    marcarRotinaPelaPulseira()
+      .then((itens) => {
+        localStorage.setItem(MARCADA_KEY, sincronizadoEm);
+        if (itens.some((i) => i.marcados)) {
+          qc.invalidateQueries({ queryKey: ["rotina-registros"] });
+        }
+      })
+      .catch((e) => console.error("Rotina pela pulseira:", e)); // tenta de novo ao reabrir
+  }, [sincronizadoEm, qc]);
 }
