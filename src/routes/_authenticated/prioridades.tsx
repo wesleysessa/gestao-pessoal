@@ -4,6 +4,7 @@ import {
   IconBriefcase,
   IconCalendar,
   IconCalendarPlus,
+  IconCheck,
   IconChevronDown,
   IconChevronUp,
   IconFlag,
@@ -175,12 +176,15 @@ function ItemCard({
           type="button"
           onClick={onAlternarConcluida}
           aria-label={p.concluida ? "Reabrir" : "Concluir"}
+          title={p.concluida ? "Reabrir" : "Marcar como concluída"}
           className={cn(
-            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
-            p.concluida ? "border-primary bg-primary" : "border-input",
+            "group flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition",
+            p.concluida
+              ? "border-emerald-600 bg-emerald-600 text-white"
+              : "border-muted-foreground/50 text-transparent hover:border-emerald-600 hover:text-emerald-600",
           )}
         >
-          {p.concluida && <span className="text-[10px] text-primary-foreground">✓</span>}
+          <IconCheck className="size-3.5" stroke={3} />
         </button>
         <span
           className={cn(
@@ -315,7 +319,18 @@ function Prioridades() {
           concluida: !p.concluida,
         },
       },
-      { onError: (e: Error) => toast.error(e.message) },
+      {
+        onSuccess: () => {
+          if (p.concluida) return;
+          toast.success(`Concluída: ${p.titulo}`, {
+            action: {
+              label: "Desfazer",
+              onClick: () => alternarConcluida({ ...p, concluida: true }),
+            },
+          });
+        },
+        onError: (e: Error) => toast.error(e.message),
+      },
     );
   }
 
