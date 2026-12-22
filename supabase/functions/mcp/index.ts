@@ -311,6 +311,7 @@ const SKILLS_ROTINA = [
   "ancord",
   "livros",
   "espiritismo",
+  "neurociencia",
   "reflexao",
 ] as const;
 const SKILLS_ROTINA_LABEL: Record<string, string> = {
@@ -320,6 +321,7 @@ const SKILLS_ROTINA_LABEL: Record<string, string> = {
   ancord: "Ancord",
   livros: "Livros",
   espiritismo: "Espiritismo",
+  neurociencia: "Neurociência",
   reflexao: "Reflexão",
 };
 
@@ -337,6 +339,7 @@ const TETO_SKILL_MIN: Record<string, number> = {
   ancord: 45,
   livros: 45,
   espiritismo: 45,
+  neurociencia: 45,
   reflexao: 20,
 };
 const TETO_PADRAO_MIN = 45;
@@ -2635,7 +2638,7 @@ const FERRAMENTAS: {
     name: "rotina_marcar_pela_skill",
     title: "Marcar a rotina pela skill",
     description:
-      "Chame no COMEÇO de cada uma destas skills: Notícias (noticias), Inglês (ingles), Comunicação (comunicacao), Ancord (ancord), Livros (livros), Espiritismo (espiritismo) e Reflexão do dia (reflexao). Também começa a contar o tempo na skill (e fecha a skill anterior, se estava aberta) — ao terminar, chame skill_encerrar. Marca como 'Cumpri' (hoje) os itens da Rotina do Dia ligados àquela skill — só os que estão vazios: nunca troca o que o usuário já marcou. Se 'marcados' vier com algo, confirme numa linha curta (ex.: '✓ Inglês marcado no Meu dia'); se vier vazio, não diga nada. Se a ferramenta falhar, avise numa linha e siga com a skill normalmente.",
+      "Chame no COMEÇO de cada uma destas skills: Notícias (noticias), Inglês (ingles), Comunicação (comunicacao), Ancord (ancord), Livros (livros), Espiritismo (espiritismo), Neurociência (neurociencia) e Reflexão do dia (reflexao). Também começa a contar o tempo na skill (e fecha a skill anterior, se estava aberta) — ao terminar, chame skill_encerrar. Marca como 'Cumpri' (hoje) os itens da Rotina do Dia ligados àquela skill — só os que estão vazios: nunca troca o que o usuário já marcou. Se 'marcados' vier com algo, confirme numa linha curta (ex.: '✓ Inglês marcado no Meu dia'); se vier vazio, não diga nada. Se a ferramenta falhar, avise numa linha e siga com a skill normalmente.",
     inputSchema: {
       type: "object",
       properties: { skill: { type: "string", enum: [...SKILLS_ROTINA] } },
@@ -2686,7 +2689,7 @@ const FERRAMENTAS: {
     name: "skill_encerrar",
     title: "Encerrar o tempo da skill",
     description:
-      "Chame quando uma skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) TERMINAR: o usuário se despede, diz que acabou, agradece encerrando ou muda para um assunto que não é da skill. Fecha a contagem de tempo aberta por rotina_marcar_pela_skill. Sem 'skill', fecha qualquer uma aberta. Se o usuário disser quanto durou de verdade ('durou uns 10 minutos'), passe 'minutos': o fim vira início + minutos; se a sessão de hoje dessa skill já estiver fechada, ela é corrigida. Não precisa avisar o usuário, a não ser que ele pergunte do tempo.",
+      "Chame quando uma skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Neurociência, Reflexão) TERMINAR: o usuário se despede, diz que acabou, agradece encerrando ou muda para um assunto que não é da skill. Fecha a contagem de tempo aberta por rotina_marcar_pela_skill. Sem 'skill', fecha qualquer uma aberta. Se o usuário disser quanto durou de verdade ('durou uns 10 minutos'), passe 'minutos': o fim vira início + minutos; se a sessão de hoje dessa skill já estiver fechada, ela é corrigida. Não precisa avisar o usuário, a não ser que ele pergunte do tempo.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2727,7 +2730,7 @@ const FERRAMENTAS: {
   {
     name: "skills_tempo_consultar",
     title: "Tempo em cada skill",
-    description: `Quanto tempo o usuário passou em cada skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Reflexão) num período: total, por skill e por dia, com cada sessão. Use para 'quanto tempo gastei no inglês esta semana', 'tempo de cada skill hoje'. Sessão ainda aberta conta até agora; esquecida aberta conta no máximo o teto da skill (Notícias 15 min, Comunicação e Reflexão 20, as outras 45). Se o usuário disser que uma sessão durou outro tempo, corrija com skill_encerrar + minutos.`,
+    description: `Quanto tempo o usuário passou em cada skill (Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Neurociência, Reflexão) num período: total, por skill e por dia, com cada sessão. Use para 'quanto tempo gastei no inglês esta semana', 'tempo de cada skill hoje'. Sessão ainda aberta conta até agora; esquecida aberta conta no máximo o teto da skill (Notícias 15 min, Comunicação e Reflexão 20, as outras 45). Se o usuário disser que uma sessão durou outro tempo, corrija com skill_encerrar + minutos.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -3063,9 +3066,9 @@ async function tratar(msg: Mensagem, ctx: Ctx): Promise<unknown | null> {
       return ok({
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.8.0" },
+        serverInfo: { name: "gestao-pessoal", title: "Gestão Pessoal", version: "3.9.0" },
         instructions:
-          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo e Reflexão, chame rotina_marcar_pela_skill logo no começo e skill_encerrar quando a skill terminar (conta o tempo em cada skill; 'quanto tempo gastei' = skills_tempo_consultar). 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
+          "App Gestão Pessoal do usuário (Brasil, fuso America/Sao_Paulo): Agenda, Diário, Kanban, Prioridades, Linha do Tempo (história), Vocabulário, Livros (leituras), Hidratação, Rotina do Dia (roteiro fixo de horários) e Pratos da Vida (áreas da vida: vidro não pode cair, plástico cai e levanta). Responda em português. Para datas relativas, chame data_atual. Antes de editar, concluir ou mover algo, localize o item com a ferramenta *_consultar do módulo. 'Tarefa/cartão' = Kanban; 'prioridade' = Prioridades; 'compromisso' = Agenda; 'rotina' = Rotina do Dia (rotina_consultar / rotina_marcar — se o usuário disser que cumpriu algo da rotina de um jeito diferente ou não cumpriu, registre o porquê). Ao escrever no diário, itens da rotina mencionados como feitos são marcados sozinhos. Nas skills Notícias, Inglês, Comunicação, Ancord, Livros, Espiritismo, Neurociência e Reflexão, chame rotina_marcar_pela_skill logo no começo e skill_encerrar quando a skill terminar (conta o tempo em cada skill; 'quanto tempo gastei' = skills_tempo_consultar). 'Pratos' = pratos_balanco; alimentação do dia (álcool/doce) = alimentacao_registrar. Agenda, Kanban e Prioridades aceitam 'prato'. Para 'como está / organiza meu dia ou semana', comece por panorama_do_dia ou panorama_da_semana, proponha um plano curto (o que fazer primeiro, horários livres para tarefas do Kanban e prioridades vermelhas) e só crie, mova ou conclua algo depois que o usuário confirmar. Para reservar horário para uma tarefa do Kanban, use agenda_criar com kanban_cartao_id. Não existe ferramenta de apagar: se pedirem para excluir, oriente a fazer pelo app.",
       });
     }
     case "ping":
