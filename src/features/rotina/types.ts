@@ -38,6 +38,7 @@ export const SKILLS_ROTINA = [
   { valor: "ancord", label: "Ancord" },
   { valor: "livros", label: "Livros" },
   { valor: "espiritismo", label: "Espiritismo" },
+  { valor: "neurociencia", label: "Neurociência" },
   { valor: "reflexao", label: "Reflexão" },
 ] as const;
 

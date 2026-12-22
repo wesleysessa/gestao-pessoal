@@ -78,7 +78,7 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 - Cada item pode ter palavras-chave. Se o Diário disser que aquilo foi feito, o
   item é marcado sozinho, sem sobrescrever marcação já existente.
 - **Pelas skills do Claude:** cada item tem `skills` (Notícias, Inglês,
-  Comunicação, Ancord, Livros, Espiritismo, Reflexão). Ao chamar a skill, o
+  Comunicação, Ancord, Livros, Espiritismo, Neurociência, Reflexão). Ao chamar a skill, o
   Claude usa `rotina_marcar_pela_skill` e o item de hoje vira **Cumpri** (origem
   `claude`), só se estiver vazio. O Diário procura as palavras da rotina no
   título e no texto.
