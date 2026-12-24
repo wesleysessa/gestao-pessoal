@@ -261,6 +261,7 @@ supabase/
   migrations/             histórico de mudanças do banco
   functions/              funções do servidor
 public/sw.js              instalação e abertura sem internet
+src/features/pwa/          instalação e recarga automática quando sai versão nova
 wrangler.toml             configuração da Cloudflare
 ```
 

@@ -87,6 +87,10 @@ self.addEventListener("fetch", (event) => {
       const emCache = cache ? await cache.match(request) : null;
       const daRede = fetch(request)
         .then((res) => {
+          // Arquivo de uma versão antiga: o servidor responde com o index.html
+          // no lugar dele. Trata como falha e nunca guarda no cache.
+          const tipo = res.headers.get("content-type") || "";
+          if (url.pathname.startsWith("/assets/") && tipo.includes("text/html")) return null;
           if (res.ok && cache) cache.put(request, res.clone());
           return res;
         })

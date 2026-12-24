@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { getRouter } from "./router";
+import "./features/pwa/recarregar-versao"; // recarrega se o app foi atualizado enquanto aberto
 import "./features/pwa/install"; // captura o evento de instalação bem cedo
 import "./styles.css";
 
