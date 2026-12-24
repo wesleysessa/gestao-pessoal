@@ -7,12 +7,18 @@ const CARTAO = "mb-4 rounded-3xl border bg-card p-4 shadow-sm";
 
 /**
  * Chama Acesa de hoje: as 5 tarefas, o que já foi feito e quantas faltam
- * para acender (meta: 3). Cada tarefa leva à tela onde se cumpre.
+ * (meta: 3). Com a sequência viva, a chama já aparece acesa e o texto diz o
+ * que falta para mantê-la; zerada, o que falta para acender.
+ * Cada tarefa leva à tela onde se cumpre.
  */
 export function ChamaHojeCard() {
-  const { tarefas, feitasHoje, META_DIARIA } = useStreakResumo();
-  const acesa = feitasHoje >= META_DIARIA;
+  const { tarefas, feitasHoje, streakExibido, META_DIARIA } = useStreakResumo();
+  const metaBatida = feitasHoje >= META_DIARIA;
+  // Acesa enquanto a sequência estiver viva, mesmo antes de cumprir o dia.
+  const acesa = streakExibido > 0;
   const faltam = Math.max(0, META_DIARIA - feitasHoje);
+  const textoFaltam = faltam === 1 ? "Falta 1 tarefa" : `Faltam ${faltam} tarefas`;
+  const dias = streakExibido === 1 ? "1 dia" : `${streakExibido} dias`;
 
   return (
     <section aria-label="Chama Acesa de hoje" className={CARTAO}>
@@ -29,7 +35,7 @@ export function ChamaHojeCard() {
         <span
           className={cn(
             "rounded-full px-2.5 py-0.5 text-xs font-bold",
-            acesa ? "bg-orange-500 text-white" : "bg-secondary text-foreground",
+            metaBatida ? "bg-orange-500 text-white" : "bg-secondary text-foreground",
           )}
         >
           {Math.min(feitasHoje, META_DIARIA)} de {META_DIARIA}
@@ -41,11 +47,11 @@ export function ChamaHojeCard() {
           acesa ? "font-medium text-orange-600 dark:text-orange-400" : "text-muted-foreground",
         )}
       >
-        {acesa
-          ? "Chama acesa hoje ✓"
-          : faltam === 1
-            ? "Falta 1 tarefa para acender a chama"
-            : `Faltam ${faltam} tarefas para acender a chama`}
+        {metaBatida
+          ? `Chama acesa: ${dias}. Hoje está garantido ✓`
+          : acesa
+            ? `Chama acesa: ${dias}. ${textoFaltam} hoje para mantê-la acesa`
+            : `${textoFaltam} para acender a chama`}
       </p>
       <ul className="flex flex-col gap-1">
         {tarefas.map((t) => (

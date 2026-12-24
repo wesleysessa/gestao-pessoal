@@ -224,7 +224,8 @@ Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
 - Só dias já encerrados são gravados. O dia de hoje aparece como prévia.
 - O dia é fechado pelo fuso do celular, para não quebrar em viagem.
 - Na Home, o cartão **Chama Acesa hoje** (`src/components/home/chama-card.tsx`)
-  mostra as 5 tarefas, o que já foi feito e quantas faltam para acender.
+  mostra as 5 tarefas, o que já foi feito e quantas faltam. Com a sequência viva,
+  a chama já aparece acesa e o texto diz o que falta hoje para mantê-la.
 - Rotina, Agenda, Kanban, academia e Pratos da Vida **não** contam.
 
 **A regra existe em dois lugares, que precisam mudar juntos:**
