@@ -222,6 +222,8 @@ Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
 - Um dia sem meta gasta 1 cristal: a chama não apaga nem avança. Sem cristal,
   volta a zero.
 - Só dias já encerrados são gravados. O dia de hoje aparece como prévia.
+- Os **últimos 7 dias** são recalculados sempre que o app abre: registrar o diário
+  de ontem hoje ainda conta. Dias mais antigos ficam fechados de vez.
 - O dia é fechado pelo fuso do celular, para não quebrar em viagem.
 - Na Home, o cartão **Chama Acesa hoje** (`src/components/home/chama-card.tsx`)
   mostra as 5 tarefas, o que já foi feito e quantas faltam. Com a sequência viva,
@@ -231,7 +233,7 @@ Um dia conta quando **pelo menos 3 destas 5** tarefas são feitas:
 **A regra existe em dois lugares, que precisam mudar juntos:**
 
 1. No banco: função `sync_streak()` (versão atual em
-   `20261218110000_streak_skill_livros.sql`).
+   `20261224090000_streak_recalcula_dias_recentes.sql`).
 2. Na tela: `src/features/streak/hooks.ts`.
 
 ---

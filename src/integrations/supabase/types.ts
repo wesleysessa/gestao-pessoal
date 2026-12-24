@@ -768,6 +768,9 @@ export type Database = {
           recorde: number;
           cristais_disponiveis: number;
           ultimo_dia_processado: string | null;
+          base_dia: string | null;
+          base_streak: number;
+          base_cristais: number;
           updated_at: string;
         };
         Insert: {
@@ -777,6 +780,9 @@ export type Database = {
           recorde?: number;
           cristais_disponiveis?: number;
           ultimo_dia_processado?: string | null;
+          base_dia?: string | null;
+          base_streak?: number;
+          base_cristais?: number;
           updated_at?: string;
         };
         Update: {
@@ -786,6 +792,9 @@ export type Database = {
           recorde?: number;
           cristais_disponiveis?: number;
           ultimo_dia_processado?: string | null;
+          base_dia?: string | null;
+          base_streak?: number;
+          base_cristais?: number;
           updated_at?: string;
         };
         Relationships: [];
@@ -1035,6 +1044,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      streak_dia_cumprido: {
+        Args: { dia: string; fuso: string };
+        Returns: boolean;
+      };
       sync_streak: {
         Args: { fuso?: string };
         Returns: {
@@ -1044,6 +1057,9 @@ export type Database = {
           recorde: number;
           cristais_disponiveis: number;
           ultimo_dia_processado: string | null;
+          base_dia: string | null;
+          base_streak: number;
+          base_cristais: number;
           updated_at: string;
         };
       };
