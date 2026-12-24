@@ -748,6 +748,18 @@ async function proximaOrdemKanban(db: SupabaseClient, coluna: string): Promise<n
   return ultimos?.length ? ultimos[0].ordem + 1 : 0;
 }
 
+/** Cartão novo entra no topo da coluna (a ordem pode ficar negativa). */
+async function primeiraOrdemKanban(db: SupabaseClient, coluna: string): Promise<number> {
+  const { data: primeiros, error } = await db
+    .from("kanban_cartoes")
+    .select("ordem")
+    .eq("coluna", coluna)
+    .order("ordem", { ascending: true })
+    .limit(1);
+  if (error) throw error;
+  return primeiros?.length ? primeiros[0].ordem - 1 : 0;
+}
+
 async function proximaOrdemPrioridade(db: SupabaseClient, cor: string): Promise<number> {
   const { count, error } = await db
     .from("prioridades")
@@ -1539,7 +1551,7 @@ const FERRAMENTAS: {
     name: "kanban_criar",
     title: "Criar cartão no Kanban",
     description:
-      "Cria um cartão no Kanban (entra no fim da coluna). Padrão: coluna Backlog, prioridade média, escopo pessoal.",
+      "Cria um cartão no Kanban (entra no topo da coluna). Padrão: coluna Backlog, prioridade média, escopo pessoal.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1568,7 +1580,7 @@ const FERRAMENTAS: {
           prazo: a.prazo ? data(a.prazo, "prazo") : null,
           escopo: a.escopo ? umDe(a.escopo, "escopo", ESCOPOS) : "pessoal",
           prato_id: "prato" in a ? await resolverPrato(db, a.prato) : null,
-          ordem: await proximaOrdemKanban(db, coluna),
+          ordem: await primeiraOrdemKanban(db, coluna),
           movido_em: agora,
           concluido_em: coluna === "concluido" ? agora : null,
         })

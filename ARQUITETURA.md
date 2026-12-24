@@ -151,6 +151,8 @@ código, outro banco. A única ligação entre eles é a Agenda (seção 6).
 ### Kanban (`/kanban`)
 
 - Colunas fixas: Backlog → A Fazer → Em Processamento → Concluído.
+- Cartão novo (pelo app ou pelo Claude) entra no **topo** da coluna; cartão movido
+  de coluna entra no fim.
 - Cartão com prioridade (alta, média, baixa), prazo e pessoal/profissional.
 - Mostra há quantos dias está parado na etapa, a partir de 3 dias.
 - Pode gerar compromisso na Agenda. Excluir o cartão **não** apaga o compromisso.

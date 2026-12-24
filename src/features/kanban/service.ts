@@ -11,7 +11,7 @@ export async function listCartoes() {
   return data;
 }
 
-/** Cartão novo entra no fim da coluna escolhida. */
+/** Cartão novo entra no topo da coluna escolhida. */
 export async function createCartao(input: NovoCartaoKanban, ordem: number) {
   const agora = new Date().toISOString();
   const { error } = await supabase.from("kanban_cartoes").insert({

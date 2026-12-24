@@ -267,11 +267,13 @@ function DialogCartao({
   cartao,
   colunaInicial,
   proximaOrdem,
+  primeiraOrdem,
   onFechar,
 }: {
   cartao: CartaoKanban | null;
   colunaInicial: ColunaKanban;
   proximaOrdem: (coluna: ColunaKanban) => number;
+  primeiraOrdem: (coluna: ColunaKanban) => number;
   onFechar: () => void;
 }) {
   const criar = useCreateCartao();
@@ -323,7 +325,7 @@ function DialogCartao({
         },
       );
     } else {
-      criar.mutate({ input, ordem: proximaOrdem(coluna) }, { ...erro, onSuccess: onFechar });
+      criar.mutate({ input, ordem: primeiraOrdem(coluna) }, { ...erro, onSuccess: onFechar });
     }
   }
 
@@ -549,6 +551,12 @@ function Kanban() {
     return daColuna.length ? Math.max(...daColuna.map((c) => c.ordem)) + 1 : 0;
   }
 
+  /** Ordem pra cartão novo, que entra no topo da coluna (pode ficar negativa). */
+  function primeiraOrdem(coluna: ColunaKanban) {
+    const daColuna = cartoes.filter((c) => c.coluna === coluna);
+    return daColuna.length ? Math.min(...daColuna.map((c) => c.ordem)) - 1 : 0;
+  }
+
   function moverPara(c: CartaoKanban, coluna: ColunaKanban) {
     mover.mutate(
       { id: c.id, coluna, ordem: proximaOrdem(coluna) },
@@ -743,6 +751,7 @@ function Kanban() {
           cartao={dialog.cartao}
           colunaInicial={dialog.coluna}
           proximaOrdem={proximaOrdem}
+          primeiraOrdem={primeiraOrdem}
           onFechar={() => setDialog(null)}
         />
       )}
